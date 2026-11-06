@@ -22,6 +22,9 @@ class ShopSettings(Timestamped):
     longitude = models.DecimalField(max_digits=9, decimal_places=6)
     storefront_photo = models.ImageField(upload_to="shop/", blank=True)
     hours_note = models.CharField(max_length=200, blank=True)
+    instagram_url = models.URLField(blank=True)
+    tiktok_url = models.URLField(blank=True)
+    telegram_channel_url = models.URLField(blank=True)
 
     class Meta:
         constraints = [

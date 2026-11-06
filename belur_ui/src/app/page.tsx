@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import SvgSymbols from "@/components/SvgSymbols";
 import { fetchPlants, fetchPots, type Item } from "@/lib/api";
 import { FEATURED_NAMES, sz, fmt } from "@/lib/data";
@@ -54,7 +55,8 @@ export default function Home() {
   const [stockOnly, setStockOnly] = useState(false);
   const [sort, setSort] = useState("");
   const [q, setQ] = useState("");
-  const [picks, setPicks] = useState<Picks>(loadPicks);
+  const [picks, setPicks] = useState<Picks>({});
+  useEffect(() => { setPicks(loadPicks()); }, []);
   const [panelOpen, setPanelOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [fi, setFi] = useState(0);
@@ -169,17 +171,16 @@ export default function Home() {
       {/* NAV */}
       <nav>
         <div className="wrap">
-          <button className="brand" aria-label="BELUR, back to top" onClick={() => {
+          <Link href="/" className="brand" aria-label="BELUR, back to top" onClick={() => {
             setMode("plant"); setType(""); setStockOnly(false); setSort(""); setQ("");
-            setPanelOpen(false); scrollTo({ top: 0, behavior: "smooth" });
+            setPanelOpen(false);
           }}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#245a43" strokeWidth="1.8">
-              <path d="M5 19C5 10 10 5 20 4c0 10-5 15-14 15zM5 19c3-5 6-8 10-10"/>
-            </svg>
-            BELUR
-          </button>
+            <img src="/logo.jpg" alt="BELUR" className="brand-logo" />
+            <span className="brand-name">BELUR</span>
+          </Link>
           <button className="tab" aria-pressed={mode === "plant" ? "true" : "false"} onClick={() => goMode("plant")}>Plants</button>
           <button className="tab" aria-pressed={mode === "pot" ? "true" : "false"} onClick={() => goMode("pot")}>Pots</button>
+          <Link href="/visit" className="tab">Visit Us</Link>
           <button className="picks" onClick={() => setDrawerOpen(true)} aria-label="Open my picks">
             <svg width="24" height="24"><use href="#heart"/></svg>
             <span className="picks-label">My picks</span> <span className="cnt">{pickCount}</span>

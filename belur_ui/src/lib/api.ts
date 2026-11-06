@@ -239,3 +239,51 @@ export async function fetchPotBySlug(slug: string): Promise<Item | null> {
   const data: ApiPot = await res.json();
   return mapPot(data);
 }
+
+// ─── Shop settings ────────────────────────────────────────────────────────────
+
+export type ApiOpeningHours = {
+  weekday: number;
+  weekday_name: string;
+  opens: string | null;   // "HH:MM:SS" or null
+  closes: string | null;
+};
+
+export type ApiShopSettings = {
+  shop_name: string;
+  phone: string;
+  whatsapp_number: string;
+  telegram_username: string;
+  address_text: string;
+  landmark_directions: string;
+  map_url: string;
+  latitude: string;
+  longitude: string;
+  storefront_photo: string;
+  hours_note: string;
+  instagram_url: string;
+  tiktok_url: string;
+  telegram_channel_url: string;
+  hours: ApiOpeningHours[];
+};
+
+export async function fetchShopSettings(): Promise<ApiShopSettings | null> {
+  const res = await fetch(`${BASE}/shop/`, { cache: "no-store" });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Failed to fetch shop settings: ${res.status}`);
+  return res.json();
+}
+
+export async function submitContact(data: { name: string; phone: string; message: string }): Promise<void> {
+  const res = await fetch(`${BASE}/contact/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  if (res.status === 429) throw new Error("Too many messages. Please try again later.");
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    const first = Object.values(body as Record<string, string[]>)[0];
+    throw new Error(Array.isArray(first) ? first[0] : "Something went wrong.");
+  }
+}

@@ -1,3 +1,70 @@
-from django.shortcuts import render
+import os
+from urllib.parse import quote
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.permissions import AllowAny
 
-# Create your views here.
+from shop.models import ShopSettings
+from .models import Inquiry
+from .serializers import InquiryCreateSerializer, InquiryPublicSerializer
+from .services.inquiry_service import create_inquiry, InquiryValidationError
+
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:3000")
+
+
+def _build_handoff_url(channel: str, inquiry_url: str, settings: ShopSettings | None) -> str:
+    message = f"Hey! I'd love to get more information about this:\n\n{inquiry_url}"
+    encoded = quote(message)
+    if channel == "whatsapp":
+        number = settings.whatsapp_number if settings else "251900000000"
+        return f"https://wa.me/{number}?text={encoded}"
+    else:
+        username = settings.telegram_username if settings else ""
+        return f"https://t.me/{username}?text={encoded}" if username else f"https://t.me/?text={encoded}"
+
+
+class InquiryCreateView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        ser = InquiryCreateSerializer(data=request.data)
+        if not ser.is_valid():
+            return Response(ser.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            inquiry = create_inquiry(
+                channel=ser.validated_data["channel"],
+                raw_items=ser.validated_data["items"],
+            )
+        except InquiryValidationError as e:
+            return Response(e.detail, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+
+        settings = ShopSettings.objects.first()
+        inquiry_url = f"{FRONTEND_URL}/inquiry/{inquiry.public_token}"
+        handoff_url = _build_handoff_url(inquiry.channel, inquiry_url, settings)
+
+        return Response({
+            "reference": inquiry.reference,
+            "channel": inquiry.channel,
+            "total": str(inquiry.total),
+            "item_count": inquiry.item_count,
+            "inquiry_url": inquiry_url,
+            "handoff_url": handoff_url,
+        }, status=status.HTTP_201_CREATED)
+
+
+class InquiryPublicView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, token):
+        try:
+            inquiry = Inquiry.objects.prefetch_related("items").get(public_token=token)
+        except (Inquiry.DoesNotExist, ValueError):
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        ser = InquiryPublicSerializer(inquiry, context={"frontend_url": FRONTEND_URL})
+        response = Response(ser.data)
+        response["Cache-Control"] = "no-store, private"
+        response["Referrer-Policy"] = "no-referrer"
+        return response

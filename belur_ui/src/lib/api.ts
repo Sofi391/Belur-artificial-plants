@@ -287,3 +287,68 @@ export async function submitContact(data: { name: string; phone: string; message
     throw new Error(Array.isArray(first) ? first[0] : "Something went wrong.");
   }
 }
+
+// ─── Inquiry ────────────────────────────────────────────────────────────────────────────────
+
+export type InquiryItem = {
+  kind: string;
+  name: string;
+  slug: string;
+  quantity: number;
+  unit_price: string;
+  product_url: string;
+};
+
+export type InquiryPublic = {
+  reference: string;
+  channel: string;
+  total: string;
+  item_count: number;
+  created_at: string;
+  items: InquiryItem[];
+};
+
+export type InquiryCreateResult = {
+  reference: string;
+  channel: string;
+  total: string;
+  item_count: number;
+  inquiry_url: string;
+  handoff_url: string;
+};
+
+export type UnavailableItem = { kind: string; id: number; reason: string };
+
+export class InquiryUnavailableError extends Error {
+  unavailable: UnavailableItem[];
+  constructor(items: UnavailableItem[]) {
+    super("Some products are no longer available.");
+    this.unavailable = items;
+  }
+}
+
+export async function submitInquiry(
+  channel: "whatsapp" | "telegram",
+  items: { kind: "plant" | "pot"; id: number }[]
+): Promise<InquiryCreateResult> {
+  const res = await fetch(`${BASE}/inquiries/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ channel, items }),
+  });
+  if (res.status === 422) {
+    const body = await res.json();
+    if (body.unavailable_items) throw new InquiryUnavailableError(body.unavailable_items);
+    const first = Object.values(body as Record<string, string>)[0];
+    throw new Error(typeof first === "string" ? first : "Validation error.");
+  }
+  if (!res.ok) throw new Error("Could not submit inquiry. Please try again.");
+  return res.json();
+}
+
+export async function fetchInquiry(token: string): Promise<InquiryPublic | null> {
+  const res = await fetch(`${BASE}/inquiries/${token}/`, { cache: "no-store" });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Failed to fetch inquiry: ${res.status}`);
+  return res.json();
+}

@@ -6,10 +6,7 @@ import Link from "next/link";
 import SvgSymbols from "@/components/SvgSymbols";
 import { fetchPlantBySlug, fetchPotBySlug, type Item, type SuggestedPot } from "@/lib/api";
 import { sz, fmt } from "@/lib/data";
-
-type Picks = Record<number, number>;
-function loadPicks(): Picks { try { return JSON.parse(localStorage.getItem("belur-picks") || "{}"); } catch { return {}; } }
-function savePicks(p: Picks) { try { localStorage.setItem("belur-picks", JSON.stringify(p)); } catch { /* noop */ } }
+import { usePicksStore } from "@/stores/picksStore";
 
 // ─── SVG fallback art ─────────────────────────────────────────────────────────
 // Shown when the API returns no images for an item, or when an image URL fails.
@@ -133,8 +130,17 @@ export default function DetailPage({ slug, kind }: { slug: string; kind: "plant"
   const [item, setItem] = useState<Item | null>(null);
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState("");
-  // Lazy initializer — reads localStorage once on mount, no useEffect needed
-  const [picks, setPicks] = useState<Picks>(loadPicks);
+  const [added, setAdded] = useState(false);
+  const [full, setFull] = useState(false);
+
+  const addItem = usePicksStore((s) => s.addItem);
+  const removeItem = usePicksStore((s) => s.removeItem);
+  const hasItem = usePicksStore((s) => s.hasItem);
+  const count = usePicksStore((s) => s.items.length);
+
+  useEffect(() => {
+    usePicksStore.persist.rehydrate();
+  }, []);
 
   useEffect(() => {
     const fetcher = kind === "plant" ? fetchPlantBySlug : fetchPotBySlug;
@@ -144,13 +150,19 @@ export default function DetailPage({ slug, kind }: { slug: string; kind: "plant"
       .finally(() => setLoading(false));
   }, [slug, kind]);
 
+  const picked = item ? hasItem(item.id, item.k) : false;
+
   const togglePick = () => {
     if (!item) return;
-    setPicks((prev) => {
-      const next = { ...prev };
-      if (next[item.id]) delete next[item.id]; else next[item.id] = 1;
-      savePicks(next); return next;
-    });
+    if (picked) {
+      removeItem(item.id, item.k);
+    } else {
+      if (count >= 20) { setFull(true); return; }
+      addItem(item);
+      setAdded(true);
+      setTimeout(() => setAdded(false), 2000);
+    }
+    setFull(false);
   };
 
   const goHome = () => router.push("/");
@@ -173,7 +185,6 @@ export default function DetailPage({ slug, kind }: { slug: string; kind: "plant"
     </>
   );
 
-  const picked = !!picks[item.id];
   // Suggested pots come from the API's suggested_pots field (PlantDetailSerializer).
   const suggestedPots = item.suggestedPots ?? [];
 
@@ -226,10 +237,14 @@ export default function DetailPage({ slug, kind }: { slug: string; kind: "plant"
             </div>
 
             {item.in ? (
-              <button className={`det-pick-btn${picked ? " picked" : ""}`} onClick={togglePick} aria-pressed={picked}>
-                <svg width="20" height="20"><use href="#heart"/></svg>
-                {picked ? "Saved to my picks" : "Add to my picks"}
-              </button>
+              <>
+                <button className={`det-pick-btn${picked ? " picked" : ""}`} onClick={togglePick} aria-pressed={picked}>
+                  <svg width="20" height="20"><use href="#heart"/></svg>
+                  {picked ? "Added to Picks" : "Add to Picks"}
+                </button>
+                {full && <p className="det-picks-msg">Picks is full (20 max). Remove an item first.</p>}
+                {added && !full && <p className="det-picks-msg ok">Added to your Picks!</p>}
+              </>
             ) : null}
 
             {/* Enquire directly — same .send style as the My Picks drawer */}

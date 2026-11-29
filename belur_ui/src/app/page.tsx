@@ -4,17 +4,12 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import SvgSymbols from "@/components/SvgSymbols";
+import PicksCount from "@/components/PicksCount";
 import { fetchPlants, fetchPots, type Item } from "@/lib/api";
 import { FEATURED_NAMES, sz, fmt } from "@/lib/data";
-
-type Picks = Record<number, number>;
-function loadPicks(): Picks { try { return JSON.parse(localStorage.getItem("belur-picks") || "{}"); } catch { return {}; } }
-function savePicks(p: Picks) { try { localStorage.setItem("belur-picks", JSON.stringify(p)); } catch { /* noop */ } }
+import { usePicksStore } from "@/stores/picksStore";
 
 // ─── Card / carousel image with SVG fallback ─────────────────────────────────
-// Shows item.img (API cover image — images[0] sorted by sort_order).
-// Falls back to the SVG illustration when img is "" (API has no images yet)
-// or when the <img> fires onError (broken URL, R2 not wired, etc.).
 function ItemImage({ item }: { item: Item }) {
   const [broken, setBroken] = useState(false);
   if (!item.img || broken) {
@@ -55,13 +50,23 @@ export default function Home() {
   const [stockOnly, setStockOnly] = useState(false);
   const [sort, setSort] = useState("");
   const [q, setQ] = useState("");
-  const [picks, setPicks] = useState<Picks>({});
-  useEffect(() => { setPicks(loadPicks()); }, []);
   const [panelOpen, setPanelOpen] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [fi, setFi] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const catRef = useRef<HTMLElement>(null);
+
+  // ── Picks (Zustand) ─────────────────────────────────────────────────────────
+  const picks_items = usePicksStore((s) => s.items);
+  const addItem = usePicksStore((s) => s.addItem);
+  const removeItem = usePicksStore((s) => s.removeItem);
+
+  useEffect(() => { usePicksStore.persist.rehydrate(); }, []);
+
+  const togglePick = (item: Item) => {
+    const has = picks_items.some((x) => x.id === item.id && x.k === item.k);
+    if (has) removeItem(item.id, item.k);
+    else addItem(item);
+  };
 
   // ── Carousel ────────────────────────────────────────────────────────────────
   const show = useCallback((i: number) => {
@@ -82,25 +87,6 @@ export default function Home() {
     document.addEventListener("visibilitychange", onVis);
     return () => document.removeEventListener("visibilitychange", onVis);
   }, [playTimer, stopTimer]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setDrawerOpen(false);
-    addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
-  }, []);
-
-  // ── Picks ───────────────────────────────────────────────────────────────────
-  const allItems = [...plants, ...pots];
-  const togglePick = (id: number) => setPicks((prev) => {
-    const next = { ...prev };
-    if (next[id]) delete next[id]; else next[id] = 1;
-    savePicks(next); return next;
-  });
-  const adjustPick = (id: number, delta: number) => setPicks((prev) => {
-    const next = { ...prev };
-    const v = (next[id] || 0) + delta;
-    if (v < 1) delete next[id]; else next[id] = v;
-    savePicks(next); return next;
-  });
 
   // ── Catalog filter / sort ───────────────────────────────────────────────────
   const source = mode === "plant" ? plants : pots;
@@ -111,21 +97,7 @@ export default function Home() {
   else results = [...results].sort((a, b) => b.in - a.in);
 
   const plantTypes = ["All", ...new Set(plants.map((x) => x.t))];
-  const pickCount = Object.values(picks).reduce((a, b) => a + b, 0);
-  const pickIds = Object.keys(picks).map(Number);
-  const total = pickIds.reduce((a, i) => {
-    const item = allItems.find((x) => x.id === i);
-    return a + (item ? item.p * picks[i] : 0);
-  }, 0);
   const filterCount = (type ? 1 : 0) + (stockOnly ? 1 : 0) + (sort ? 1 : 0);
-
-  const msg = () =>
-    "Hello, I'm interested in:\n" +
-    pickIds.map((i) => {
-      const item = allItems.find((x) => x.id === i);
-      return item ? `- ${item.n} x${picks[i]} (${fmt(item.p * picks[i])} ETB)` : "";
-    }).filter(Boolean).join("\n") +
-    "\nTotal: " + fmt(total) + " ETB";
 
   const goMode = (m: "plant" | "pot") => {
     setMode(m); setType("");
@@ -181,10 +153,11 @@ export default function Home() {
           <button className="tab" aria-pressed={mode === "plant" ? "true" : "false"} onClick={() => goMode("plant")}>Plants</button>
           <button className="tab" aria-pressed={mode === "pot" ? "true" : "false"} onClick={() => goMode("pot")}>Pots</button>
           <Link href="/visit" className="tab">Visit Us</Link>
-          <button className="picks" onClick={() => setDrawerOpen(true)} aria-label="Open my picks">
+          <Link href="/picks" className="picks" aria-label="My Picks">
             <svg width="24" height="24"><use href="#heart"/></svg>
-            <span className="picks-label">My picks</span> <span className="cnt">{pickCount}</span>
-          </button>
+            <span className="picks-label">My Picks</span>
+            <PicksCount />
+          </Link>
         </div>
       </nav>
 
@@ -206,10 +179,10 @@ export default function Home() {
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
                 Filter {filterCount > 0 && <span className="cnt">{filterCount}</span>}
               </button>
-              <button className="btn dark" onClick={() => setDrawerOpen(true)}>
+              <Link href="/picks" className="btn dark">
                 <svg width="20" height="20"><use href="#heart"/></svg>
-                My picks
-              </button>
+                My Picks
+              </Link>
             </div>
             <div id="panel" className={panelOpen ? "open" : ""}>
               {mode === "plant" && (
@@ -237,7 +210,6 @@ export default function Home() {
           >
             <div id="slides">
               {featured.length === 0 ? (
-                // Loading / empty state — keeps the carousel area visible
                 <div className="slide on">
                   <div className="cap"><div><small>Featured</small><b>Loading…</b></div></div>
                 </div>
@@ -251,7 +223,7 @@ export default function Home() {
                       <b>{x.n}</b>
                       <span>{[x.l, sz(x.s)].filter(Boolean).join(" · ")} · {fmt(x.p)} ETB</span>
                     </div>
-                    <button className="heart" data-id={x.id} aria-pressed={!!picks[x.id] ? "true" : "false"} aria-label={`Add ${x.n} to my picks`} onClick={(e) => { e.stopPropagation(); togglePick(x.id); }}>
+                    <button className="heart" data-id={x.id} aria-pressed={picks_items.some((p) => p.id === x.id && p.k === x.k) ? "true" : "false"} aria-label={`Add ${x.n} to my picks`} onClick={(e) => { e.stopPropagation(); togglePick(x); }}>
                       <svg width="22" height="22"><use href="#heart"/></svg>
                     </button>
                   </div>
@@ -280,56 +252,15 @@ export default function Home() {
             ? <p className="none">Loading…</p>
             : results.length === 0
               ? <p className="none">Nothing matches. Try clearing the search or filters.</p>
-              : results.map((x) => <Card key={x.id} x={x} picked={!!picks[x.id]} onToggle={togglePick} onNavigate={goDetail}/>)
+              : results.map((x) => <Card key={`${x.k}-${x.id}`} x={x} picked={picks_items.some((p) => p.id === x.id && p.k === x.k)} onToggle={togglePick} onNavigate={goDetail}/>)
           }
         </div>
       </main>
-
-      {/* VEIL */}
-      <div id="veil" className={drawerOpen ? "open" : ""} onClick={() => setDrawerOpen(false)}/>
-
-      {/* DRAWER */}
-      <aside id="dr" className={drawerOpen ? "open" : ""} role="dialog" aria-label="My picks">
-        <h2>My picks</h2>
-        <ul id="list">
-          {pickIds.length === 0
-            ? <li>Nothing picked yet. Tap the heart on any item.</li>
-            : pickIds.map((i) => {
-                const item = allItems.find((x) => x.id === i);
-                if (!item) return null;
-                return (
-                  <li key={i}>
-                    <span>{item.n}</span>
-                    <span className="q">
-                      <button aria-label="Less" onClick={() => adjustPick(i, -1)}>-</button>
-                      {picks[i]}
-                      <button aria-label="More" onClick={() => adjustPick(i, 1)}>+</button>
-                    </span>
-                    <span>{fmt(item.p * picks[i])}</span>
-                  </li>
-                );
-              })
-          }
-        </ul>
-        <b>Total: {fmt(total)} ETB</b>
-        <button className="send" style={{ background: "#1f9d55" }} onClick={() => {
-          if (!pickIds.length) return;
-          window.open("https://wa.me/251900000000?text=" + encodeURIComponent(msg()));
-        }}>Send via WhatsApp</button>
-        <button className="send" style={{ background: "#2a8fd0" }} onClick={() => {
-          if (!pickIds.length) return;
-          navigator.clipboard?.writeText(msg());
-          alert("Message copied. Paste it in the chat.");
-          window.open("https://t.me/fiamiso");
-        }}>Copy and open Telegram</button>
-        <button className="btn" style={{ justifyContent: "center" }} onClick={() => { setPicks({}); savePicks({}); }}>Clear all</button>
-        <button className="btn" style={{ justifyContent: "center" }} onClick={() => setDrawerOpen(false)}>Close</button>
-      </aside>
     </>
   );
 }
 
-function Card({ x, picked, onToggle, onNavigate }: { x: Item; picked: boolean; onToggle: (id: number) => void; onNavigate: (x: Item) => void }) {
+function Card({ x, picked, onToggle, onNavigate }: { x: Item; picked: boolean; onToggle: (item: Item) => void; onNavigate: (x: Item) => void }) {
   return (
     <article className={`card${x.in ? "" : " out"}`} style={{ cursor: "pointer" }} onClick={() => onNavigate(x)}>
       <div className="img">
@@ -338,7 +269,7 @@ function Card({ x, picked, onToggle, onNavigate }: { x: Item; picked: boolean; o
           <span className="tag">{x.in ? (x.pi ? "Pot included" : x.t) : "Out of stock"}</span>
         </div>
         {x.in ? (
-          <button className="heart" aria-pressed={picked ? "true" : "false"} aria-label={`Add ${x.n} to my picks`} onClick={(e) => { e.stopPropagation(); onToggle(x.id); }}>
+          <button className="heart" aria-pressed={picked ? "true" : "false"} aria-label={`Add ${x.n} to my picks`} onClick={(e) => { e.stopPropagation(); onToggle(x); }}>
             <svg width="20" height="20"><use href="#heart"/></svg>
           </button>
         ) : null}

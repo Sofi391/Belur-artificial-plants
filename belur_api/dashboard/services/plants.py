@@ -1,0 +1,53 @@
+from django.utils import timezone
+from django.db import transaction
+from catalog.models import Plant
+from .common import make_unique_slug
+
+
+@transaction.atomic
+def create_plant(data: dict) -> Plant:
+    data = dict(data)
+    suggested_pots = data.pop("suggested_pots", [])
+    is_published = data.get("is_published", False)
+
+    plant = Plant.objects.create(**data, slug=make_unique_slug(data["name"], Plant))
+    if is_published:
+        plant.first_published_at = timezone.now()
+        plant.save(update_fields=["first_published_at"])
+    if suggested_pots:
+        plant.suggested_pots.set(suggested_pots)
+    return plant
+
+
+@transaction.atomic
+def update_plant(instance: Plant, data: dict) -> Plant:
+    data = dict(data)
+    suggested_pots = data.pop("suggested_pots", None)
+    update_fields = []
+
+    new_name = data.get("name")
+    if new_name and new_name != instance.name and not instance.first_published_at:
+        instance.slug = make_unique_slug(new_name, Plant, exclude_pk=instance.pk)
+        update_fields.append("slug")
+
+    was_published = instance.is_published
+    for attr, value in data.items():
+        setattr(instance, attr, value)
+        update_fields.append(attr)
+
+    if not was_published and instance.is_published and not instance.first_published_at:
+        instance.first_published_at = timezone.now()
+        update_fields.append("first_published_at")
+
+    if update_fields:
+        instance.save(update_fields=list(set(update_fields)))
+
+    if suggested_pots is not None:
+        instance.suggested_pots.set(suggested_pots)
+
+    return instance
+
+
+@transaction.atomic
+def delete_plant(instance: Plant) -> None:
+    instance.delete()

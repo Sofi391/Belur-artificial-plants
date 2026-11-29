@@ -21,6 +21,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY")
 ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 CSRF_TRUSTED_ORIGINS = os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if os.environ.get("CSRF_TRUSTED_ORIGINS") else []
 CORS_ALLOWED_ORIGINS = os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",") if os.environ.get("CORS_ALLOWED_ORIGINS") else []
+CORS_ALLOW_CREDENTIALS = True
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
@@ -42,6 +43,7 @@ INSTALLED_APPS = [
     "catalog",
     "shop",
     "inquiries",
+    "dashboard",
 ]
 
 MIDDLEWARE = [
@@ -146,9 +148,8 @@ REST_FRAMEWORK = {
     # Deny by default: every endpoint requires a staff user unless the view
     # explicitly sets AllowAny / a read-only permission. Public catalog, shop,
     # inquiry and contact views opt in one by one.
+    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAdminUser"],
-    # The dashboard login mechanism (token or session) arrives at checkpoint 4.
-    # Throttle classes/rates arrive at checkpoint 3 (see note below).
 }
 
 # NOTE (throttling on serverless): DRF throttles count requests in the Django
@@ -158,6 +159,13 @@ REST_FRAMEWORK = {
 #   CACHES = {"default": {"BACKEND": "django.core.cache.backends.db.DatabaseCache",
 #                         "LOCATION": "django_cache"}}
 # then run `python manage.py createcachetable`.
+
+# --- Session / CSRF ----------------------------------------------------------
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_AGE = 60 * 60 * 8
+CSRF_COOKIE_HTTPONLY = False
+CSRF_COOKIE_SAMESITE = "Lax"
 
 # --- Production security ------------------------------------------------------
 if not DEBUG:

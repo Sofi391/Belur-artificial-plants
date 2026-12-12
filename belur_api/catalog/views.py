@@ -12,10 +12,10 @@ from .serializers import (
 
 
 def get_published_plants_queryset():
-    """Return optimized queryset for published plants with prefetched suggested pots."""
-    published_pots = Pot.objects.filter(is_published=True)
+    published_pots = Pot.objects.filter(is_published=True).prefetch_related('images')
     return Plant.objects.filter(is_published=True).select_related('type').prefetch_related(
-        Prefetch('suggested_pots', queryset=published_pots)
+        Prefetch('suggested_pots', queryset=published_pots),
+        'images',
     )
 
 
@@ -41,7 +41,6 @@ class PotFilterSet(FilterSet):
 
 
 class PlantListView(generics.ListAPIView):
-    """Public API: List all published plants with filtering and search."""
     permission_classes = [AllowAny]
     serializer_class = PlantListSerializer
     queryset = get_published_plants_queryset()
@@ -54,7 +53,6 @@ class PlantListView(generics.ListAPIView):
 
 
 class PlantDetailView(generics.RetrieveAPIView):
-    """Public API: Retrieve a single published plant by slug."""
     permission_classes = [AllowAny]
     serializer_class = PlantDetailSerializer
     queryset = get_published_plants_queryset()
@@ -62,10 +60,9 @@ class PlantDetailView(generics.RetrieveAPIView):
 
 
 class PotListView(generics.ListAPIView):
-    """Public API: List all published pots with filtering and search."""
     permission_classes = [AllowAny]
     serializer_class = PotSerializer
-    queryset = Pot.objects.filter(is_published=True)
+    queryset = Pot.objects.filter(is_published=True).prefetch_related('images')
     filterset_class = PotFilterSet
     
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
@@ -75,8 +72,7 @@ class PotListView(generics.ListAPIView):
 
 
 class PotDetailView(generics.RetrieveAPIView):
-    """Public API: Retrieve a single published pot by slug."""
     permission_classes = [AllowAny]
     serializer_class = PotSerializer
-    queryset = Pot.objects.filter(is_published=True)
+    queryset = Pot.objects.filter(is_published=True).prefetch_related('images')
     lookup_field = 'slug'

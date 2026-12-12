@@ -19,20 +19,20 @@ from rest_framework.pagination import PageNumberPagination
 from catalog.models import Plant, PlantType, Pot
 from inquiries.models import Inquiry
 from shop.models import ContactMessage, ShopSettings
-from .permissions import IsSuperUser
-from .serializers.auth import AdminLoginSerializer, AdminUserSerializer
-from .serializers.plant_types import PlantTypeSerializer
-from .serializers.plants import AdminPlantSerializer
-from .serializers.pots import AdminPotSerializer
-from .serializers.inquiries import AdminInquiryListSerializer, AdminInquiryDetailSerializer, AdminInquiryUpdateSerializer
-from .serializers.messages import AdminMessageListSerializer, AdminMessageDetailSerializer, AdminMessageUpdateSerializer
-from .serializers.shop_settings import ShopSettingsSerializer
-from .services.plant_types import create_plant_type, update_plant_type, delete_plant_type
-from .services.plants import create_plant, update_plant, delete_plant
-from .services.pots import create_pot, update_pot, delete_pot
-from .services.inquiries import update_inquiry
-from .services.messages import update_message
-from .services.shop_settings import get_shop_settings, update_shop_settings
+from dashboard.permissions import IsSuperUser
+from dashboard.serializers.auth import AdminLoginSerializer, AdminUserSerializer
+from dashboard.serializers.plant_types import PlantTypeSerializer
+from dashboard.serializers.plants import AdminPlantSerializer
+from dashboard.serializers.pots import AdminPotSerializer
+from dashboard.serializers.inquiries import AdminInquiryListSerializer, AdminInquiryDetailSerializer, AdminInquiryUpdateSerializer
+from dashboard.serializers.messages import AdminMessageListSerializer, AdminMessageDetailSerializer, AdminMessageUpdateSerializer
+from dashboard.serializers.shop_settings import ShopSettingsSerializer
+from dashboard.services.plant_types import create_plant_type, update_plant_type, delete_plant_type
+from dashboard.services.plants import create_plant, update_plant, delete_plant
+from dashboard.services.pots import create_pot, update_pot, delete_pot
+from dashboard.services.inquiries import update_inquiry
+from dashboard.services.messages import update_message
+from dashboard.services.shop_settings import get_shop_settings, update_shop_settings
 
 
 class CSRFView(APIView):
@@ -159,8 +159,7 @@ class PlantListView(APIView):
     permission_classes = [IsSuperUser]
 
     def get(self, request):
-        qs = Plant.objects.select_related("type").prefetch_related("suggested_pots").order_by("sort_order", "-created_at")
-        # Filtering
+        qs = Plant.objects.select_related("type").prefetch_related("suggested_pots", "images").order_by("sort_order", "-created_at")
         if (pub := request.query_params.get("is_published")) is not None:
             qs = qs.filter(is_published=_parse_bool(pub, "is_published"))
         if (stock := request.query_params.get("in_stock")) is not None:
@@ -192,7 +191,7 @@ class PlantDetailView(APIView):
     permission_classes = [IsSuperUser]
 
     def get(self, request, pk):
-        instance = get_object_or_404(Plant.objects.select_related("type").prefetch_related("suggested_pots"), pk=pk)
+        instance = get_object_or_404(Plant.objects.select_related("type").prefetch_related("suggested_pots", "images"), pk=pk)
         return Response(AdminPlantSerializer(instance).data)
 
     def patch(self, request, pk):
@@ -214,7 +213,7 @@ class PotListView(APIView):
     permission_classes = [IsSuperUser]
 
     def get(self, request):
-        qs = Pot.objects.order_by("sort_order", "-created_at")
+        qs = Pot.objects.prefetch_related("images").order_by("sort_order", "-created_at")
         if (pub := request.query_params.get("is_published")) is not None:
             qs = qs.filter(is_published=_parse_bool(pub, "is_published"))
         if (stock := request.query_params.get("in_stock")) is not None:
@@ -242,7 +241,7 @@ class PotDetailView(APIView):
     permission_classes = [IsSuperUser]
 
     def get(self, request, pk):
-        instance = get_object_or_404(Pot, pk=pk)
+        instance = get_object_or_404(Pot.objects.prefetch_related("images"), pk=pk)
         return Response(AdminPotSerializer(instance).data)
 
     def patch(self, request, pk):

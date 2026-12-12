@@ -9,6 +9,7 @@ from .views import (
     DashboardOverviewView,
     ShopSettingsView,
 )
+from .views.images import ImageUploadUrlView, ImageConfirmView, ImageDeleteView
 
 urlpatterns = [
     path("auth/csrf/", CSRFView.as_view()),
@@ -34,4 +35,8 @@ urlpatterns = [
     path("admin/messages/<int:pk>/", MessageDetailView.as_view(), name="admin-message-detail"),
 
     path("admin/shop-settings/", ShopSettingsView.as_view(), name="admin-shop-settings"),
+
+    path("admin/images/upload-url/", ImageUploadUrlView.as_view(), name="admin-image-upload-url"),
+    path("admin/images/confirm/", ImageConfirmView.as_view(), name="admin-image-confirm"),
+    path("admin/images/<int:pk>/", ImageDeleteView.as_view(), name="admin-image-delete"),
 ]

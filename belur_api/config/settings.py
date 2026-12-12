@@ -86,7 +86,7 @@ DATABASE_URL = f"postgresql://postgres.{user}:{password}@aws-1-eu-central-1.pool
 DATABASES = {
     'default': dj_database_url.config(
         default=DATABASE_URL,
-        conn_max_age=60,
+        conn_max_age=0,
         ssl_require=True
     )
 }
@@ -110,24 +110,31 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"  # run `collectstatic` in the build step
 
-R2_PUBLIC_BASE_URL = os.environ.get("R2_PUBLIC_BASE_URL", "")
+# --- Cloudflare R2 -----------------------------------------------------------
+
+R2_ACCESS_KEY_ID = os.environ.get("R2_ACCESS_KEY_ID", "")
+R2_SECRET_ACCESS_KEY = os.environ.get("R2_SECRET_ACCESS_KEY", "")
+R2_BUCKET_NAME = os.environ.get("R2_BUCKET_NAME", "")
+R2_ENDPOINT_URL = os.environ.get("R2_ENDPOINT_URL", "")
+R2_PUBLIC_URL = os.environ.get("R2_PUBLIC_BASE_URL", "").rstrip("/")
+R2_PUBLIC_DOMAIN = urlparse(R2_PUBLIC_URL).netloc or None
+R2_REGION = os.environ.get("R2_REGION", "auto")
 
 STORAGES = {
-    # Media (ImageField) lives in Cloudflare R2 via the S3 API.
     "default": {
         "BACKEND": "storages.backends.s3.S3Storage",
         "OPTIONS": {
-            "bucket_name": os.environ.get("R2_BUCKET", default=""),
-            "endpoint_url": f"https://{os.environ.get('R2_ACCOUNT_ID', default='')}.r2.cloudflarestorage.com",
-            "access_key": os.environ.get("R2_ACCESS_KEY_ID", default=""),
-            "secret_key": os.environ.get("R2_SECRET_ACCESS_KEY", default=""),
-            "region_name": "auto",
+            "bucket_name": R2_BUCKET_NAME,
+            "endpoint_url": R2_ENDPOINT_URL,
+            "access_key": R2_ACCESS_KEY_ID,
+            "secret_key": R2_SECRET_ACCESS_KEY,
+            "region_name": R2_REGION,
             "signature_version": "s3v4",
-            "default_acl": None,        # R2 has no ACLs
-            "querystring_auth": False,  # public bucket, plain URLs
+            "default_acl": None,
+            "querystring_auth": False,
             "file_overwrite": False,
-            # Public host (custom domain or r2.dev), without the scheme.
-            "custom_domain": urlparse(R2_PUBLIC_BASE_URL).netloc or None,
+            "custom_domain": R2_PUBLIC_DOMAIN,
+            "url_protocol": "https:",
         },
     },
     "staticfiles": {

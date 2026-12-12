@@ -274,3 +274,145 @@ export function TR({ children, onClick }: { children: React.ReactNode; onClick?:
 export function TD({ children, style: s, onClick }: { children: React.ReactNode; style?: React.CSSProperties; onClick?: (e: React.MouseEvent) => void }) {
   return <td style={{ padding: "11px 14px", verticalAlign: "middle", ...s }} onClick={onClick}>{children}</td>;
 }
+
+// ─── Image Manager ──────────────────────────────────────────────────────────────────
+
+import type { AdminImage } from "@/lib/adminApi";
+import { requestUploadUrl, uploadToR2, confirmUpload, deleteAdminImage } from "@/lib/adminApi";
+
+type SlotState =
+  | { status: "empty" }
+  | { status: "existing"; image: AdminImage }
+  | { status: "uploading"; preview: string; progress: number }
+  | { status: "error"; preview: string; message: string };
+
+export function ImageManager({
+  productType, productId, initialImages, onImageCountChange,
+}: {
+  productType: "plant" | "pot";
+  productId: number;
+  initialImages: AdminImage[];
+  onImageCountChange?: (count: number) => void;
+}) {
+  const fileInputs = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)];
+
+  const initSlots = (): SlotState[] => {
+    const slots: SlotState[] = [{ status: "empty" }, { status: "empty" }, { status: "empty" }];
+    for (const img of initialImages) {
+      if (img.sort_order <= 2) slots[img.sort_order] = { status: "existing", image: img };
+    }
+    return slots;
+  };
+
+  const [slots, setSlots] = useState<SlotState[]>(initSlots);
+
+  const setSlot = (i: number, s: SlotState) =>
+    setSlots((prev) => {
+      const next = prev.map((v, idx) => (idx === i ? s : v));
+      onImageCountChange?.(next.filter((x) => x.status === "existing").length);
+      return next;
+    });
+
+  // Report initial count on mount
+  useEffect(() => {
+    onImageCountChange?.(slots.filter((x) => x.status === "existing").length);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleFile = async (slot: number, file: File) => {
+    const ALLOWED = ["image/webp", "image/jpeg", "image/png"];
+    if (!ALLOWED.includes(file.type)) {
+      setSlot(slot, { status: "error", preview: "", message: "Only JPEG, PNG or WebP allowed." });
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setSlot(slot, { status: "error", preview: "", message: "File must be under 5 MB." });
+      return;
+    }
+    const preview = URL.createObjectURL(file);
+    setSlot(slot, { status: "uploading", preview, progress: 0 });
+    try {
+      const { upload_url, object_key } = await requestUploadUrl(productType, productId, slot, file.type);
+      setSlot(slot, { status: "uploading", preview, progress: 50 });
+      await uploadToR2(upload_url, file);
+      setSlot(slot, { status: "uploading", preview, progress: 80 });
+      const confirmed = await confirmUpload(productType, productId, slot, object_key, file.type);
+      URL.revokeObjectURL(preview);
+      setSlot(slot, { status: "existing", image: { ...confirmed, url: confirmed.url ?? preview } });
+    } catch (e: unknown) {
+      setSlot(slot, { status: "error", preview, message: e instanceof Error ? e.message : "Upload failed" });
+    }
+  };
+
+  const handleDelete = async (slot: number, image: AdminImage) => {
+    try {
+      await deleteAdminImage(image.id, productType);
+      setSlot(slot, { status: "empty" });
+    } catch (e: unknown) {
+      alert(e instanceof Error ? e.message : "Delete failed");
+    }
+  };
+
+  return (
+    <div>
+      <label style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".08em", color: C.mut, display: "block", marginBottom: 8 }}>
+        Images (up to 3) — slot 0 is the cover
+      </label>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
+        {slots.map((slot, i) => (
+          <div key={i} style={{ position: "relative", aspectRatio: "1", borderRadius: 12, overflow: "hidden",
+            border: `1.5px dashed ${slot.status === "error" ? "rgba(180,60,60,.5)" : C.line}`,
+            background: slot.status === "empty" ? "#fafffe" : "#000",
+            display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 6,
+          }}>
+            {slot.status === "empty" && (
+              <button type="button" onClick={() => fileInputs[i].current?.click()}
+                style={{ width: "100%", height: "100%", background: "none", border: "none", cursor: "pointer",
+                  display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6, color: C.mut }}>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                  <path d="M12 5v14M5 12h14" strokeLinecap="round" />
+                </svg>
+                <span style={{ fontSize: 11 }}>Slot {i}{i === 0 ? " (cover)" : ""}</span>
+              </button>
+            )}
+            {(slot.status === "uploading" || slot.status === "error") && (
+              <>
+                {slot.preview && <img src={slot.preview} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: slot.status === "uploading" ? 0.5 : 0.3 }} />}
+                {slot.status === "uploading" && (
+                  <div style={{ position: "relative", zIndex: 1, textAlign: "center" }}>
+                    <div style={{ width: 32, height: 32, border: "3px solid rgba(255,255,255,.3)", borderTopColor: "#fff", borderRadius: "50%", animation: "spin 0.7s linear infinite", margin: "0 auto 4px" }} />
+                    <span style={{ fontSize: 11, color: "#fff" }}>{slot.progress}%</span>
+                  </div>
+                )}
+                {slot.status === "error" && (
+                  <div style={{ position: "relative", zIndex: 1, textAlign: "center", padding: 8 }}>
+                    <div style={{ fontSize: 11, color: "#ffaaaa", marginBottom: 6 }}>{slot.message}</div>
+                    <button type="button" onClick={() => setSlot(i, { status: "empty" })}
+                      style={{ fontSize: 11, color: "#fff", background: "rgba(180,60,60,.7)", border: "none", borderRadius: 6, padding: "3px 8px", cursor: "pointer" }}>Retry</button>
+                  </div>
+                )}
+              </>
+            )}
+            {slot.status === "existing" && (
+              <>
+                <img src={slot.image.url} alt={`Slot ${i}`} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+                <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0)", transition: "background .15s", display: "flex", alignItems: "flex-end", justifyContent: "flex-end", padding: 6 }}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(0,0,0,.35)")}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(0,0,0,0)")}>
+                  <div style={{ display: "flex", gap: 4 }}>
+                    <button type="button" onClick={() => fileInputs[i].current?.click()}
+                      style={{ fontSize: 11, background: "rgba(255,255,255,.85)", border: "none", borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: C.ink }}>Replace</button>
+                    <button type="button" onClick={() => handleDelete(i, slot.image)}
+                      style={{ fontSize: 11, background: "rgba(180,60,60,.85)", border: "none", borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: "#fff" }}>✕</button>
+                  </div>
+                </div>
+              </>
+            )}
+            <input ref={fileInputs[i]} type="file" accept="image/webp,image/jpeg,image/png" style={{ display: "none" }}
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(i, f); e.target.value = ""; }} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

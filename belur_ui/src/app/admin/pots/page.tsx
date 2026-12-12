@@ -6,7 +6,7 @@ import {
 } from "@/lib/adminApi";
 import {
   PageHeader, Btn, Badge, Spinner, ErrorMsg, EmptyState, Confirm, Modal,
-  Input, Textarea, Toggle, FormRow, SearchBar, Table, TR, TD, C,
+  Input, Textarea, Toggle, FormRow, SearchBar, Table, TR, TD, C, ImageManager,
 } from "@/components/admin/AdminUI";
 
 type FormState = {
@@ -47,7 +47,9 @@ export default function PotsPage() {
   const [editing, setEditing] = useState<AdminPot | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY);
   const [formError, setFormError] = useState("");
+  const [formInfo, setFormInfo] = useState("");
   const [saving, setSaving] = useState(false);
+  const [imageCount, setImageCount] = useState(0);
 
   const [deleteTarget, setDeleteTarget] = useState<AdminPot | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -66,25 +68,52 @@ export default function PotsPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  const openCreate = () => { setEditing(null); setForm(EMPTY); setFormError(""); setModalOpen(true); };
-  const openEdit = (p: AdminPot) => { setEditing(p); setForm(potToForm(p)); setFormError(""); setModalOpen(true); };
+  const openCreate = () => {
+    setEditing(null); setForm(EMPTY);
+    setFormError(""); setFormInfo("");
+    setImageCount(0);
+    setModalOpen(true);
+  };
+
+  const openEdit = (p: AdminPot) => {
+    setEditing(p); setForm(potToForm(p));
+    setFormError(""); setFormInfo("");
+    setImageCount(p.images?.length ?? 0);
+    setModalOpen(true);
+  };
 
   const handleSave = async () => {
-    setFormError("");
+    setFormError(""); setFormInfo("");
     if (!form.name.trim()) { setFormError("Name is required."); return; }
     if (!form.price || isNaN(+form.price) || +form.price <= 0) { setFormError("Price must be positive."); return; }
+
+    if (form.is_published && imageCount === 0) {
+      setFormError("Upload at least one image before publishing.");
+      setForm((prev) => ({ ...prev, is_published: false }));
+      return;
+    }
+
     setSaving(true);
     const payload: Record<string, unknown> = {
       name: form.name.trim(), local_name: form.local_name.trim(),
       description: form.description.trim(), price: form.price,
       size_m: form.size_m ? form.size_m : null,
-      in_stock: form.in_stock, featured: form.featured, is_published: form.is_published,
+      in_stock: form.in_stock, featured: form.featured,
+      is_published: form.is_published,
       sort_order: Number(form.sort_order) || 0,
     };
     try {
-      if (editing) await updateAdminPot(editing.id, payload);
-      else await createAdminPot(payload);
-      setModalOpen(false); load();
+      if (editing) {
+        await updateAdminPot(editing.id, payload);
+        setModalOpen(false); load();
+      } else {
+        const created = await createAdminPot(payload);
+        load();
+        setEditing(created);
+        setForm(potToForm(created));
+        setImageCount(0);
+        setFormInfo("Pot saved as draft. Upload images below, then publish.");
+      }
     } catch (e: unknown) {
       const err = e as { data?: Record<string, unknown> };
       if (err.data) {
@@ -105,6 +134,10 @@ export default function PotsPage() {
   };
 
   const togglePublish = async (p: AdminPot) => {
+    if (!p.is_published && (!p.images || p.images.length === 0)) {
+      setError(`Cannot publish "${p.name}" — upload at least one image first.`);
+      return;
+    }
     try { await updateAdminPot(p.id, { is_published: !p.is_published }); load(); }
     catch (e: unknown) { setError(e instanceof Error ? e.message : "Update failed"); }
   };
@@ -148,6 +181,7 @@ export default function PotsPage() {
                   <div style={{ fontWeight: 600, color: C.ink }}>{p.name}</div>
                   {p.local_name && <div style={{ fontSize: 12, color: C.mut }}>{p.local_name}</div>}
                   {p.featured && <Badge color="yellow">Featured</Badge>}
+                  {(!p.images || p.images.length === 0) && <Badge color="red">No image</Badge>}
                 </TD>
                 <TD style={{ whiteSpace: "nowrap" }}>{Number(p.price).toLocaleString()} ETB</TD>
                 <TD style={{ color: C.mut, fontSize: 13 }}>{p.size_m ? `${p.size_m} m` : "—"}</TD>
@@ -181,12 +215,31 @@ export default function PotsPage() {
           <div style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
             <Toggle label="In stock" checked={form.in_stock} onChange={(v) => f("in_stock", v)} />
             <Toggle label="Featured" checked={form.featured} onChange={(v) => f("featured", v)} />
-            <Toggle label="Published" checked={form.is_published} onChange={(v) => f("is_published", v)} />
+            <Toggle
+              label={imageCount === 0 ? "Published (needs image first)" : "Published"}
+              checked={form.is_published}
+              onChange={(v) => {
+                if (v && imageCount === 0) { setFormError("Upload at least one image before publishing."); return; }
+                setFormError(""); f("is_published", v);
+              }}
+            />
           </div>
+          {formInfo && <div style={{ background: "rgba(26,107,42,.1)", color: "#1a6b2a", borderRadius: 10, padding: "10px 14px", fontSize: 13 }}>{formInfo}</div>}
           {formError && <div style={{ background: "rgba(180,60,60,.1)", color: "#8b2020", borderRadius: 10, padding: "10px 14px", fontSize: 13 }}>{formError}</div>}
+          {editing && (
+            <ImageManager
+              key={editing.id}
+              productType="pot"
+              productId={editing.id}
+              initialImages={editing.images ?? []}
+              onImageCountChange={setImageCount}
+            />
+          )}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 4 }}>
             <Btn onClick={() => setModalOpen(false)} disabled={saving}>Cancel</Btn>
-            <Btn variant="primary" onClick={handleSave} disabled={saving}>{saving ? "Saving…" : editing ? "Save changes" : "Create pot"}</Btn>
+            <Btn variant="primary" onClick={handleSave} disabled={saving}>
+              {saving ? "Saving…" : editing ? "Save changes" : "Create pot"}
+            </Btn>
           </div>
         </div>
       </Modal>

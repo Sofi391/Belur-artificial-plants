@@ -59,7 +59,9 @@ class InquiryPublicView(APIView):
 
     def get(self, request, token):
         try:
-            inquiry = Inquiry.objects.prefetch_related("items").get(public_token=token)
+            inquiry = Inquiry.objects.prefetch_related(
+                "items__plant__images", "items__pot__images"
+            ).get(public_token=token)
         except (Inquiry.DoesNotExist, ValueError):
             return Response(status=status.HTTP_404_NOT_FOUND)
 

@@ -216,7 +216,6 @@ export default function Home() {
               ) : featured.map((x, i) => (
                 <div key={x.id} className={`slide${i === fi ? " on" : ""}`} aria-hidden={i !== fi} style={{ cursor: "pointer" }} onClick={() => goDetail(x)}>
                   <div className="art"><ItemImage item={x} /></div>
-                  <div className="sh"/>
                   <div className="cap">
                     <div>
                       <small>Featured</small>

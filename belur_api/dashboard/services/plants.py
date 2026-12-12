@@ -1,5 +1,6 @@
 from django.utils import timezone
 from django.db import transaction
+from rest_framework.exceptions import ValidationError
 from catalog.models import Plant
 from .common import make_unique_slug
 
@@ -8,12 +9,10 @@ from .common import make_unique_slug
 def create_plant(data: dict) -> Plant:
     data = dict(data)
     suggested_pots = data.pop("suggested_pots", [])
-    is_published = data.get("is_published", False)
+    # Never allow publishing on creation — images can't exist yet
+    data["is_published"] = False
 
     plant = Plant.objects.create(**data, slug=make_unique_slug(data["name"], Plant))
-    if is_published:
-        plant.first_published_at = timezone.now()
-        plant.save(update_fields=["first_published_at"])
     if suggested_pots:
         plant.suggested_pots.set(suggested_pots)
     return plant
@@ -24,6 +23,11 @@ def update_plant(instance: Plant, data: dict) -> Plant:
     data = dict(data)
     suggested_pots = data.pop("suggested_pots", None)
     update_fields = []
+
+    # Enforce: cannot publish without at least one image
+    if data.get("is_published") and not instance.is_published:
+        if not instance.images.exists():
+            raise ValidationError({"is_published": "Upload at least one image before publishing."})
 
     new_name = data.get("name")
     if new_name and new_name != instance.name and not instance.first_published_at:

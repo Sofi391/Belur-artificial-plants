@@ -97,6 +97,36 @@ export async function deleteAdminPlantType(id: number): Promise<void> {
   return req("DELETE", `${A}/plant-types/${id}/`);
 }
 
+// ─── Images  (/api/admin/images/) ────────────────────────────────────────────
+
+export type AdminImage = { id: number; sort_order: number; url: string };
+
+export async function requestUploadUrl(
+  product_type: "plant" | "pot", product_id: number, sort_order: number, content_type: string
+): Promise<{ upload_url: string; object_key: string; expires_in: number }> {
+  return req("POST", `${A}/images/upload-url/`, { product_type, product_id, sort_order, content_type });
+}
+
+export async function uploadToR2(upload_url: string, file: File): Promise<void> {
+  const res = await fetch(upload_url, {
+    method: "PUT",
+    headers: { "Content-Type": file.type },
+    body: file,
+  });
+  if (!res.ok) throw new Error(`R2 upload failed: ${res.status}`);
+}
+
+export async function confirmUpload(
+  product_type: "plant" | "pot", product_id: number, sort_order: number,
+  object_key: string, content_type: string
+): Promise<AdminImage> {
+  return req("POST", `${A}/images/confirm/`, { product_type, product_id, sort_order, object_key, content_type });
+}
+
+export async function deleteAdminImage(id: number, product_type: "plant" | "pot"): Promise<void> {
+  return req("DELETE", `${A}/images/${id}/?product_type=${product_type}`);
+}
+
 // ─── Plants  (/api/admin/plants/) ─────────────────────────────────────────────
 
 export type AdminPlant = {
@@ -107,6 +137,7 @@ export type AdminPlant = {
   first_published_at: string | null; pot_included: boolean;
   suggested_pots: { id: number; name: string; slug: string; price: string; in_stock: boolean }[];
   sort_order: number; created_at: string; updated_at: string;
+  images: AdminImage[];
 };
 
 export type AdminPlantFilters = {
@@ -139,6 +170,7 @@ export type AdminPot = {
   in_stock: boolean; featured: boolean; is_published: boolean;
   first_published_at: string | null; sort_order: number;
   created_at: string; updated_at: string;
+  images: AdminImage[];
 };
 
 export async function fetchAdminPots(filters: Omit<AdminPlantFilters, "type"> = {}): Promise<AdminPot[]> {

@@ -3,11 +3,12 @@
 import { useEffect, useState, useCallback } from "react";
 import {
   fetchAdminPlants, createAdminPlant, updateAdminPlant, deleteAdminPlant,
-  fetchAdminPlantTypes, type AdminPlant, type AdminPlantType, type AdminPlantFilters,
+  fetchAdminPlantTypes, fetchAdminPots,
+  type AdminPlant, type AdminPlantType, type AdminPlantFilters, type AdminPot,
 } from "@/lib/adminApi";
 import {
   PageHeader, Btn, Badge, Spinner, ErrorMsg, EmptyState, Confirm, Modal,
-  Input, Textarea, Select, Toggle, FormRow, SearchBar, Table, TR, TD, C,
+  Input, Textarea, Select, Toggle, FormRow, SearchBar, Table, TR, TD, C, ImageManager,
 } from "@/components/admin/AdminUI";
 
 type FormState = {
@@ -15,20 +16,24 @@ type FormState = {
   price: string; size_m: string; type_id: string;
   in_stock: boolean; featured: boolean; is_published: boolean; pot_included: boolean;
   sort_order: string;
+  suggested_pot_ids: [string, string, string]; // up to 3 slots, "" = none
 };
 
 const EMPTY: FormState = {
   name: "", local_name: "", description: "", price: "", size_m: "",
   type_id: "", in_stock: true, featured: false, is_published: false,
   pot_included: false, sort_order: "0",
+  suggested_pot_ids: ["", "", ""],
 };
 
 function plantToForm(p: AdminPlant): FormState {
+  const ids = p.suggested_pots.map((x) => String(x.id));
   return {
     name: p.name, local_name: p.local_name, description: p.description,
     price: p.price, size_m: p.size_m ?? "", type_id: String(p.type.id),
     in_stock: p.in_stock, featured: p.featured, is_published: p.is_published,
     pot_included: p.pot_included, sort_order: String(p.sort_order),
+    suggested_pot_ids: [ids[0] ?? "", ids[1] ?? "", ids[2] ?? ""],
   };
 }
 
@@ -39,23 +44,23 @@ function fmt(d: string) {
 export default function PlantsPage() {
   const [plants, setPlants] = useState<AdminPlant[]>([]);
   const [types, setTypes] = useState<AdminPlantType[]>([]);
+  const [allPots, setAllPots] = useState<AdminPot[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Filters
   const [search, setSearch] = useState("");
   const [filterPub, setFilterPub] = useState("");
   const [filterStock, setFilterStock] = useState("");
   const [filterType, setFilterType] = useState("");
 
-  // Modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<AdminPlant | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY);
   const [formError, setFormError] = useState("");
+  const [formInfo, setFormInfo] = useState("");
   const [saving, setSaving] = useState(false);
+  const [imageCount, setImageCount] = useState(0);
 
-  // Delete confirm
   const [deleteTarget, setDeleteTarget] = useState<AdminPlant | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -74,25 +79,50 @@ export default function PlantsPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  // Fetch all pots once for the suggested pots dropdowns
+  useEffect(() => {
+    fetchAdminPots().then(setAllPots).catch(() => {});
+  }, []);
+
   const openCreate = () => {
     setEditing(null);
     setForm({ ...EMPTY, type_id: types[0] ? String(types[0].id) : "" });
-    setFormError("");
+    setFormError(""); setFormInfo("");
+    setImageCount(0);
     setModalOpen(true);
   };
 
   const openEdit = (p: AdminPlant) => {
     setEditing(p);
     setForm(plantToForm(p));
-    setFormError("");
+    setFormError(""); setFormInfo("");
+    setImageCount(p.images?.length ?? 0);
     setModalOpen(true);
   };
 
+  const setSuggestedPot = (slot: 0 | 1 | 2, value: string) => {
+    setForm((prev) => {
+      const next: [string, string, string] = [...prev.suggested_pot_ids] as [string, string, string];
+      next[slot] = value;
+      return { ...prev, suggested_pot_ids: next };
+    });
+  };
+
   const handleSave = async () => {
-    setFormError("");
+    setFormError(""); setFormInfo("");
     if (!form.name.trim()) { setFormError("Name is required."); return; }
     if (!form.price || isNaN(+form.price) || +form.price <= 0) { setFormError("Price must be a positive number."); return; }
     if (!form.type_id) { setFormError("Plant type is required."); return; }
+
+    if (form.is_published && imageCount === 0) {
+      setFormError("Upload at least one image before publishing.");
+      setForm((prev) => ({ ...prev, is_published: false }));
+      return;
+    }
+
+    // Collect unique non-empty suggested pot ids
+    const suggested_pot_ids = [...new Set(form.suggested_pot_ids.filter(Boolean))].map(Number);
+
     setSaving(true);
     const payload: Record<string, unknown> = {
       name: form.name.trim(),
@@ -106,15 +136,21 @@ export default function PlantsPage() {
       is_published: form.is_published,
       pot_included: form.pot_included,
       sort_order: Number(form.sort_order) || 0,
+      suggested_pot_ids,
     };
     try {
       if (editing) {
         await updateAdminPlant(editing.id, payload);
+        setModalOpen(false);
+        load();
       } else {
-        await createAdminPlant(payload);
+        const created = await createAdminPlant(payload);
+        load();
+        setEditing(created);
+        setForm(plantToForm(created));
+        setImageCount(0);
+        setFormInfo("Plant saved as draft. Upload images below, then publish.");
       }
-      setModalOpen(false);
-      load();
     } catch (e: unknown) {
       const err = e as { data?: Record<string, unknown> };
       if (err.data) {
@@ -144,6 +180,10 @@ export default function PlantsPage() {
   };
 
   const togglePublish = async (p: AdminPlant) => {
+    if (!p.is_published && (!p.images || p.images.length === 0)) {
+      setError(`Cannot publish "${p.name}" — upload at least one image first.`);
+      return;
+    }
     try {
       await updateAdminPlant(p.id, { is_published: !p.is_published });
       load();
@@ -153,6 +193,12 @@ export default function PlantsPage() {
   };
 
   const f = (k: keyof FormState, v: string | boolean) => setForm((prev) => ({ ...prev, [k]: v }));
+
+  // For each slot, options exclude pots already chosen in other slots
+  const potOptionsFor = (slot: 0 | 1 | 2) =>
+    allPots.filter((p) =>
+      !form.suggested_pot_ids.some((id, i) => i !== slot && id === String(p.id))
+    );
 
   return (
     <div>
@@ -164,7 +210,6 @@ export default function PlantsPage() {
 
       {error && <ErrorMsg msg={error} />}
 
-      {/* Filters */}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 16, alignItems: "center" }}>
         <SearchBar value={search} onChange={(v) => setSearch(v)} placeholder="Search by name…" />
         <select value={filterPub} onChange={(e) => setFilterPub(e.target.value)}
@@ -186,7 +231,6 @@ export default function PlantsPage() {
         </select>
       </div>
 
-      {/* Table */}
       {loading ? <Spinner /> : plants.length === 0 ? (
         <EmptyState message="No plants found. Adjust filters or create one." />
       ) : (
@@ -198,6 +242,7 @@ export default function PlantsPage() {
                   <div style={{ fontWeight: 600, color: C.ink }}>{p.name}</div>
                   {p.local_name && <div style={{ fontSize: 12, color: C.mut }}>{p.local_name}</div>}
                   {p.featured && <Badge color="yellow">Featured</Badge>}
+                  {(!p.images || p.images.length === 0) && <Badge color="red">No image</Badge>}
                 </TD>
                 <TD><Badge color="neutral">{p.type.name}</Badge></TD>
                 <TD style={{ whiteSpace: "nowrap" }}>{Number(p.price).toLocaleString()} ETB</TD>
@@ -218,7 +263,6 @@ export default function PlantsPage() {
         </div>
       )}
 
-      {/* Create / Edit modal */}
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? `Edit: ${editing.name}` : "New Plant"} maxWidth={640}>
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <FormRow>
@@ -235,16 +279,60 @@ export default function PlantsPage() {
           </Select>
           <Textarea label="Description" value={form.description} onChange={(e) => f("description", e.target.value)} rows={3} />
           <Input label="Sort order" type="number" min="0" value={form.sort_order} onChange={(e) => f("sort_order", e.target.value)} />
+
+          {/* Suggested pots — up to 3 slots */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <label style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".08em", color: C.mut }}>
+              Suggested Pots (up to 3)
+            </label>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 8 }}>
+              {([0, 1, 2] as const).map((slot) => (
+                <select
+                  key={slot}
+                  value={form.suggested_pot_ids[slot]}
+                  onChange={(e) => setSuggestedPot(slot, e.target.value)}
+                  style={{ border: `1.5px solid ${C.line}`, borderRadius: 10, padding: "9px 12px", fontSize: 13, background: "#fafffe", outline: "none" }}
+                >
+                  <option value="">— None —</option>
+                  {potOptionsFor(slot).map((p) => (
+                    <option key={p.id} value={String(p.id)}>
+                      {p.name}{p.size_m ? ` (${p.size_m}m)` : ""} — {Number(p.price).toLocaleString()} ETB
+                    </option>
+                  ))}
+                </select>
+              ))}
+            </div>
+          </div>
+
           <div style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
             <Toggle label="In stock" checked={form.in_stock} onChange={(v) => f("in_stock", v)} />
             <Toggle label="Featured" checked={form.featured} onChange={(v) => f("featured", v)} />
-            <Toggle label="Published" checked={form.is_published} onChange={(v) => f("is_published", v)} />
+            <Toggle
+              label={imageCount === 0 ? "Published (needs image first)" : "Published"}
+              checked={form.is_published}
+              onChange={(v) => {
+                if (v && imageCount === 0) { setFormError("Upload at least one image before publishing."); return; }
+                setFormError(""); f("is_published", v);
+              }}
+            />
             <Toggle label="Pot included" checked={form.pot_included} onChange={(v) => f("pot_included", v)} />
           </div>
+          {formInfo && <div style={{ background: "rgba(26,107,42,.1)", color: "#1a6b2a", borderRadius: 10, padding: "10px 14px", fontSize: 13 }}>{formInfo}</div>}
           {formError && <div style={{ background: "rgba(180,60,60,.1)", color: "#8b2020", borderRadius: 10, padding: "10px 14px", fontSize: 13 }}>{formError}</div>}
+          {editing && (
+            <ImageManager
+              key={editing.id}
+              productType="plant"
+              productId={editing.id}
+              initialImages={editing.images ?? []}
+              onImageCountChange={setImageCount}
+            />
+          )}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 4 }}>
             <Btn onClick={() => setModalOpen(false)} disabled={saving}>Cancel</Btn>
-            <Btn variant="primary" onClick={handleSave} disabled={saving}>{saving ? "Saving…" : editing ? "Save changes" : "Create plant"}</Btn>
+            <Btn variant="primary" onClick={handleSave} disabled={saving}>
+              {saving ? "Saving…" : editing ? "Save changes" : "Create plant"}
+            </Btn>
           </div>
         </div>
       </Modal>

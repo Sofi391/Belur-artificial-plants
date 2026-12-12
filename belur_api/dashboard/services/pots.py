@@ -1,5 +1,6 @@
 from django.utils import timezone
 from django.db import transaction
+from rest_framework.exceptions import ValidationError
 from catalog.models import Pot
 from .common import make_unique_slug
 
@@ -7,12 +8,10 @@ from .common import make_unique_slug
 @transaction.atomic
 def create_pot(data: dict) -> Pot:
     data = dict(data)
-    is_published = data.get("is_published", False)
+    # Never allow publishing on creation — images can't exist yet
+    data["is_published"] = False
 
     pot = Pot.objects.create(**data, slug=make_unique_slug(data["name"], Pot))
-    if is_published:
-        pot.first_published_at = timezone.now()
-        pot.save(update_fields=["first_published_at"])
     return pot
 
 
@@ -20,6 +19,11 @@ def create_pot(data: dict) -> Pot:
 def update_pot(instance: Pot, data: dict) -> Pot:
     data = dict(data)
     update_fields = []
+
+    # Enforce: cannot publish without at least one image
+    if data.get("is_published") and not instance.is_published:
+        if not instance.images.exists():
+            raise ValidationError({"is_published": "Upload at least one image before publishing."})
 
     new_name = data.get("name")
     if new_name and new_name != instance.name and not instance.first_published_at:

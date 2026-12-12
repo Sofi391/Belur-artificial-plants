@@ -27,6 +27,7 @@ export type ApiSuggestedPot = {
   description: string;
   in_stock: boolean;
   featured: boolean;
+  images: ApiImage[];
 };
 
 export type ApiPlant = {
@@ -42,7 +43,7 @@ export type ApiPlant = {
   pot_included: boolean;
   type: ApiPlantType;
   suggested_pots: ApiSuggestedPot[];
-  // images[] is not in the list serializer yet — wired when backend adds it
+  images: ApiImage[];
 };
 
 export type ApiPot = {
@@ -55,7 +56,7 @@ export type ApiPot = {
   description: string;
   in_stock: boolean;
   featured: boolean;
-  // images[] is not in the list serializer yet — wired when backend adds it
+  images: ApiImage[];
 };
 
 export type ApiPaginatedResponse<T> = {
@@ -133,7 +134,7 @@ export type SuggestedPot = {
 
 // ─── Mappers ──────────────────────────────────────────────────────────────────
 
-function mapPlant(p: ApiPlant & { images?: ApiImage[] }): Item {
+function mapPlant(p: ApiPlant): Item {
   // images[] not yet in list serializer — will be empty until backend wires it
   const images: ApiImage[] = p.images ?? [];
   const sorted = [...images].sort((a, b) => a.sort_order - b.sort_order);
@@ -158,7 +159,7 @@ function mapPlant(p: ApiPlant & { images?: ApiImage[] }): Item {
   };
 }
 
-function mapPot(p: ApiPot & { images?: ApiImage[] }): Item {
+function mapPot(p: ApiPot): Item {
   const images: ApiImage[] = p.images ?? [];
   const sorted = [...images].sort((a, b) => a.sort_order - b.sort_order);
   return {
@@ -182,6 +183,7 @@ function mapPot(p: ApiPot & { images?: ApiImage[] }): Item {
 }
 
 function mapSuggestedPot(p: ApiSuggestedPot): SuggestedPot {
+  const sorted = [...(p.images ?? [])].sort((a, b) => a.sort_order - b.sort_order);
   return {
     id: p.id,
     name: p.name,
@@ -190,7 +192,7 @@ function mapSuggestedPot(p: ApiSuggestedPot): SuggestedPot {
     in_stock: p.in_stock,
     a: SVG_SYMBOL_MAP[p.name] ?? "pot",
     c: POT_COLOR_MAP[p.name],
-    img: "", // suggested_pots in list serializer has no images yet
+    img: sorted[0]?.image ?? "",
   };
 }
 
@@ -297,6 +299,7 @@ export type InquiryItem = {
   quantity: number;
   unit_price: string;
   product_url: string;
+  cover_image: string;
 };
 
 export type InquiryPublic = {

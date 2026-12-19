@@ -1,3 +1,5 @@
+import logging
+
 from django.contrib.auth import authenticate, login, logout
 from django.db import models
 from django.db.models import Count, Q
@@ -15,6 +17,8 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.pagination import PageNumberPagination
+
+logger = logging.getLogger(__name__)
 
 from catalog.models import Plant, PlantType, Pot
 from inquiries.models import Inquiry

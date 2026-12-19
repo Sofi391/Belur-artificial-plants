@@ -212,34 +212,66 @@ function buildPotTags(p: ApiPot): string[] {
 
 // ─── Fetch functions ──────────────────────────────────────────────────────────
 
+type PublicApiError = Error & { status?: number; code?: string; data?: any };
+
+async function parseApiError(res: Response, fallback: string): Promise<PublicApiError> {
+  const data = await res.json().catch(() => ({}));
+  const message = typeof (data as any)?.detail === "string" && (data as any).detail.trim()
+    ? (data as any).detail
+    : fallback;
+  const err = new Error(message) as PublicApiError;
+  err.status = res.status;
+  err.code = typeof (data as any)?.code === "string" ? (data as any).code : undefined;
+  err.data = data;
+  return err;
+}
+
+async function fetchJson<T>(url: string, fallback: string): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(url, { cache: "no-store" });
+  } catch (err) {
+    console.error(`[api] Network error GET ${url}`, err);
+    const e = new Error("Unable to connect to the server. Please check your connection and try again.") as PublicApiError;
+    e.code = "NETWORK_ERROR";
+    throw e;
+  }
+  if (!res.ok) {
+    const err = await parseApiError(res, fallback);
+    console.warn(`[api] GET ${url} failed`, { status: res.status, code: err.code, detail: err.message });
+    throw err;
+  }
+  return res.json();
+}
+
 export async function fetchPlants(): Promise<Item[]> {
-  const res = await fetch(`${BASE}/plants/`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`Failed to fetch plants: ${res.status}`);
-  const data: ApiPaginatedResponse<ApiPlant> = await res.json();
+  const data = await fetchJson<ApiPaginatedResponse<ApiPlant>>(`${BASE}/plants/`, "Could not load plants. Please try again.");
   return data.results.map(mapPlant);
 }
 
 export async function fetchPots(): Promise<Item[]> {
-  const res = await fetch(`${BASE}/pots/`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`Failed to fetch pots: ${res.status}`);
-  const data: ApiPaginatedResponse<ApiPot> = await res.json();
+  const data = await fetchJson<ApiPaginatedResponse<ApiPot>>(`${BASE}/pots/`, "Could not load pots. Please try again.");
   return data.results.map(mapPot);
 }
 
 export async function fetchPlantBySlug(slug: string): Promise<Item | null> {
-  const res = await fetch(`${BASE}/plants/${slug}/`, { cache: "no-store" });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`Failed to fetch plant ${slug}: ${res.status}`);
-  const data: ApiPlant = await res.json();
-  return mapPlant(data);
+  try {
+    const data = await fetchJson<ApiPlant>(`${BASE}/plants/${slug}/`, "Could not load this plant. Please try again.");
+    return mapPlant(data);
+  } catch (e: any) {
+    if (e?.status === 404) return null;
+    throw e;
+  }
 }
 
 export async function fetchPotBySlug(slug: string): Promise<Item | null> {
-  const res = await fetch(`${BASE}/pots/${slug}/`, { cache: "no-store" });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`Failed to fetch pot ${slug}: ${res.status}`);
-  const data: ApiPot = await res.json();
-  return mapPot(data);
+  try {
+    const data = await fetchJson<ApiPot>(`${BASE}/pots/${slug}/`, "Could not load this pot. Please try again.");
+    return mapPot(data);
+  } catch (e: any) {
+    if (e?.status === 404) return null;
+    throw e;
+  }
 }
 
 // ─── Shop settings ────────────────────────────────────────────────────────────
@@ -270,23 +302,45 @@ export type ApiShopSettings = {
 };
 
 export async function fetchShopSettings(): Promise<ApiShopSettings | null> {
-  const res = await fetch(`${BASE}/shop/`, { cache: "no-store" });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/shop/`, { cache: "no-store" });
+  } catch (err) {
+    console.error("[api] Network error fetching shop settings", err);
+    throw Object.assign(new Error("Unable to connect to the server. Please check your connection and try again."), { code: "NETWORK_ERROR" });
+  }
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`Failed to fetch shop settings: ${res.status}`);
+  if (!res.ok) {
+    const err = await parseApiError(res, "Could not load shop information. Please try again.");
+    console.warn("[api] fetchShopSettings failed", { status: res.status, code: err.code, detail: err.message });
+    throw err;
+  }
   return res.json();
 }
 
 export async function submitContact(data: { name: string; phone: string; message: string }): Promise<void> {
-  const res = await fetch(`${BASE}/contact/`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
-  });
-  if (res.status === 429) throw new Error("Too many messages. Please try again later.");
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/contact/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+  } catch (err) {
+    console.error("[api] Network error submitting contact form", err);
+    throw Object.assign(new Error("Unable to connect to the server. Please check your connection and try again."), { code: "NETWORK_ERROR" });
+  }
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    const first = Object.values(body as Record<string, string[]>)[0];
-    throw new Error(Array.isArray(first) ? first[0] : "Something went wrong.");
+    const body = await res.json().catch(() => ({} as any));
+    const detail = typeof (body as any)?.detail === "string" && (body as any).detail.trim()
+      ? (body as any).detail
+      : (res.status === 429 ? "Too many messages. Please try again later." : "Could not send your message. Please try again.");
+    const err = new Error(detail) as PublicApiError;
+    err.status = res.status;
+    err.code = typeof (body as any)?.code === "string" ? (body as any).code : undefined;
+    err.data = body;
+    console.warn("[api] submitContact failed", { status: res.status, code: err.code, detail: err.message });
+    throw err;
   }
 }
 
@@ -334,24 +388,50 @@ export async function submitInquiry(
   channel: "whatsapp" | "telegram",
   items: { kind: "plant" | "pot"; id: number }[]
 ): Promise<InquiryCreateResult> {
-  const res = await fetch(`${BASE}/inquiries/`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ channel, items }),
-  });
-  if (res.status === 422) {
-    const body = await res.json();
-    if (body.unavailable_items) throw new InquiryUnavailableError(body.unavailable_items);
-    const first = Object.values(body as Record<string, string>)[0];
-    throw new Error(typeof first === "string" ? first : "Validation error.");
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/inquiries/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ channel, items }),
+    });
+  } catch (err) {
+    console.error("[api] Network error submitting inquiry", err);
+    throw Object.assign(new Error("Unable to connect to the server. Please check your connection and try again."), { code: "NETWORK_ERROR" });
   }
-  if (!res.ok) throw new Error("Could not submit inquiry. Please try again.");
+  if (res.status === 422) {
+    const body = await res.json().catch(() => ({} as any));
+    if ((body as any).unavailable_items) throw new InquiryUnavailableError((body as any).unavailable_items);
+    const detail = typeof (body as any)?.detail === "string" && (body as any).detail.trim()
+      ? (body as any).detail
+      : "Some selected products are no longer available.";
+    const err = new Error(detail) as PublicApiError;
+    err.status = 422;
+    err.code = typeof (body as any)?.code === "string" ? (body as any).code : "INQUIRY_UNAVAILABLE";
+    err.data = body;
+    throw err;
+  }
+  if (!res.ok) {
+    const err = await parseApiError(res, "Could not submit your inquiry. Please try again.");
+    console.warn("[api] submitInquiry failed", { status: res.status, code: err.code, detail: err.message });
+    throw err;
+  }
   return res.json();
 }
 
 export async function fetchInquiry(token: string): Promise<InquiryPublic | null> {
-  const res = await fetch(`${BASE}/inquiries/${token}/`, { cache: "no-store" });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/inquiries/${token}/`, { cache: "no-store" });
+  } catch (err) {
+    console.error("[api] Network error fetching inquiry", err);
+    throw Object.assign(new Error("Unable to connect to the server. Please check your connection and try again."), { code: "NETWORK_ERROR" });
+  }
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`Failed to fetch inquiry: ${res.status}`);
+  if (!res.ok) {
+    const err = await parseApiError(res, "Could not load this inquiry. Please try again.");
+    console.warn("[api] fetchInquiry failed", { status: res.status, code: err.code, detail: err.message });
+    throw err;
+  }
   return res.json();
 }

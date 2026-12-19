@@ -12,22 +12,69 @@ let csrfToken = "";
 export function setCsrfToken(t: string) { csrfToken = t; }
 export function getCsrfToken() { return csrfToken; }
 
+export type ApiError = Error & { status?: number; data?: any; code?: string };
+
 function headers(extra: Record<string, string> = {}) {
   return { "Content-Type": "application/json", "X-CSRFToken": csrfToken, ...extra };
 }
 
-async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
-  const res = await fetch(url, {
-    method,
-    credentials: "include",
-    headers: headers(),
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw Object.assign(new Error(err.detail ?? "Request failed"), { status: res.status, data: err });
+function fallbackMessage(status: number): string {
+  if (status === 400) return "Please check the information and try again.";
+  if (status === 401) return "Your session has expired. Please log in again.";
+  if (status === 403) return "You do not have permission to do this.";
+  if (status === 404) return "The requested item was not found.";
+  if (status === 409) return "This action conflicts with the current state. Refresh and try again.";
+  if (status === 429) return "Too many requests. Please wait a moment and try again.";
+  if (status >= 500) return "The server could not complete this request. Please try again.";
+  return "Request failed. Please try again.";
+}
+
+async function parseErrorData(res: Response): Promise<any> {
+  const contentType = res.headers.get("content-type") || "";
+  if (contentType.includes("application/json")) {
+    return await res.json().catch(() => ({}));
   }
+  const textBody = await res.text().catch(() => "");
+  return textBody ? { detail: textBody.slice(0, 200) } : {};
+}
+
+function toApiError(status: number, data: any): ApiError {
+  const detail = typeof data?.detail === "string" && data.detail.trim()
+    ? data.detail
+    : fallbackMessage(status);
+  const err = new Error(detail) as ApiError;
+  err.status = status;
+  err.data = data && typeof data === "object" ? { ...data, detail } : { detail };
+  err.code = typeof data?.code === "string" ? data.code : undefined;
+  return err;
+}
+
+async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method,
+      credentials: "include",
+      headers: headers(),
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch (err) {
+    console.error(`[adminApi] Network error ${method} ${url}`, err);
+    const e = new Error("Unable to connect to the server. Check your connection and try again.") as ApiError;
+    e.code = "NETWORK_ERROR";
+    throw e;
+  }
+
+  if (!res.ok) {
+    const errData = await parseErrorData(res);
+    const apiErr = toApiError(res.status, errData);
+    console.warn(`[adminApi] ${method} ${url} failed`, { status: res.status, code: apiErr.code, detail: apiErr.message });
+    throw apiErr;
+  }
+
   if (res.status === 204) return undefined as T;
+  const contentType = res.headers.get("content-type") || "";
+  if (!contentType.includes("application/json")) return undefined as T;
   return res.json();
 }
 
@@ -36,24 +83,45 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
 export type AdminUser = { id: number; username: string; first_name: string; last_name: string; is_superuser: boolean };
 
 export async function fetchCsrf(): Promise<string> {
-  const res = await fetch(`${AUTH}/csrf/`, { credentials: "include" });
-  const data = await res.json();
+  let res: Response;
+  try {
+    res = await fetch(`${AUTH}/csrf/`, { credentials: "include" });
+  } catch (err) {
+    console.error("[adminApi] Network error fetching CSRF token", err);
+    throw Object.assign(new Error("Unable to connect to the server. Check your connection and try again."), { code: "NETWORK_ERROR" });
+  }
+  if (!res.ok) {
+    const err = await parseErrorData(res);
+    throw toApiError(res.status, err);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!data?.csrfToken) {
+    throw new Error("Could not start a secure session. Please refresh and try again.");
+  }
   setCsrfToken(data.csrfToken);
   return data.csrfToken;
 }
 
 export async function adminLogin(username: string, password: string): Promise<AdminUser> {
-  const res = await fetch(`${AUTH}/login/`, {
-    method: "POST", credentials: "include",
-    headers: headers(),
-    body: JSON.stringify({ username, password }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Login failed");
+  let res: Response;
+  try {
+    res = await fetch(`${AUTH}/login/`, {
+      method: "POST",
+      credentials: "include",
+      headers: headers(),
+      body: JSON.stringify({ username, password }),
+    });
+  } catch (err) {
+    console.error("[adminApi] Network error during login", err);
+    throw Object.assign(new Error("Unable to connect to the server. Check your connection and try again."), { code: "NETWORK_ERROR" });
   }
-  const data = await res.json();
-  setCsrfToken(data.csrfToken);
+  if (!res.ok) {
+    const err = await parseErrorData(res);
+    throw toApiError(res.status, err);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (data?.csrfToken) setCsrfToken(data.csrfToken);
+  if (!data?.user) throw new Error("Login response was incomplete. Please try again.");
   return data.user;
 }
 
@@ -108,12 +176,21 @@ export async function requestUploadUrl(
 }
 
 export async function uploadToR2(upload_url: string, file: File): Promise<void> {
-  const res = await fetch(upload_url, {
-    method: "PUT",
-    headers: { "Content-Type": file.type },
-    body: file,
-  });
-  if (!res.ok) throw new Error(`R2 upload failed: ${res.status}`);
+  let res: Response;
+  try {
+    res = await fetch(upload_url, {
+      method: "PUT",
+      headers: { "Content-Type": file.type },
+      body: file,
+    });
+  } catch (err) {
+    console.error("[adminApi] Network error uploading image to storage", err);
+    throw Object.assign(new Error("Image upload failed due to a network error. Please check your connection and try again."), { code: "UPLOAD_NETWORK_ERROR" });
+  }
+  if (!res.ok) {
+    console.warn("[adminApi] Storage upload failed", { status: res.status });
+    throw Object.assign(new Error("Image upload failed. Please try again."), { status: res.status, code: "UPLOAD_FAILED" });
+  }
 }
 
 export async function confirmUpload(

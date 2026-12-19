@@ -48,7 +48,7 @@ export function StatCard({ label, value, sub, color }: { label: string; value: s
 // ─── Button ───────────────────────────────────────────────────────────────────
 type BtnVariant = "primary" | "secondary" | "danger" | "ghost";
 export function Btn({ children, variant = "secondary", onClick, disabled, type = "button", style: s, small }: {
-  children: React.ReactNode; variant?: BtnVariant; onClick?: () => void;
+  children: React.ReactNode; variant?: BtnVariant; onClick?: React.MouseEventHandler<HTMLButtonElement>;
   disabled?: boolean; type?: "button" | "submit" | "reset"; style?: React.CSSProperties; small?: boolean;
 }) {
   const styles: Record<BtnVariant, React.CSSProperties> = {

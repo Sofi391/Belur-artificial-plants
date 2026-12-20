@@ -3,7 +3,17 @@
 // Base URL is set via NEXT_PUBLIC_API_URL in .env.local (dev) or the host
 // environment (production). Falls back to localhost:8000 if not set.
 
-const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api";
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api";
+
+const BACKEND_ORIGIN = (
+  process.env.BACKEND_PROXY_URL ?? "http://localhost:8000"
+).replace(/\/+$/, "");
+
+const BASE =
+  typeof window === "undefined"
+    ? `${BACKEND_ORIGIN}/api`
+    : API_BASE.replace(/\/+$/, "");
 
 // ─── Raw API shapes (what Django actually returns) ────────────────────────────
 

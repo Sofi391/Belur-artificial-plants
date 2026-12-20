@@ -237,9 +237,12 @@ LOGGING = {
 
 # --- Session / CSRF ----------------------------------------------------------
 SESSION_COOKIE_HTTPONLY = True
-SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = 60 * 60 * 8
+
 CSRF_COOKIE_HTTPONLY = False
+
+# Default for local development and same-site deployments.
+SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 
 # --- Production security ------------------------------------------------------
@@ -252,6 +255,10 @@ if not DEBUG:
 
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+
+    # Temporary cross-site authentication for Vercel + Render.
+    SESSION_COOKIE_SAMESITE = "None"
+    CSRF_COOKIE_SAMESITE = "None"
 
     SECURE_CONTENT_TYPE_NOSNIFF = True
 

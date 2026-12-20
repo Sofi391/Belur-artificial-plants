@@ -49,7 +49,7 @@ export default function AdminLoginPage() {
 
   return (
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "linear-gradient(135deg, #e8f5e0 0%, #d4ebb8 100%)", fontFamily: "var(--font-dm-sans), sans-serif", padding: 16 }}>
-      <div style={{ width: "100%", maxWidth: 380, background: "#fff", borderRadius: 20, padding: "36px 32px", boxShadow: "0 16px 48px rgba(23,63,46,.18)", border: "1px solid rgba(36,90,67,.12)" }}>
+      <div style={{ width: "100%", maxWidth: 380, background: "#fff", borderRadius: 20, padding: "clamp(22px, 6vw, 36px) clamp(18px, 5vw, 32px)", boxShadow: "0 16px 48px rgba(23,63,46,.18)", border: "1px solid rgba(36,90,67,.12)" }}>
         {/* Logo */}
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 28 }}>
           <img src="/logo.jpg" alt="BELUR" style={{ width: 42, height: 42, borderRadius: "50%", objectFit: "cover" }} />
@@ -67,7 +67,7 @@ export default function AdminLoginPage() {
             <input
               type="text" value={username} onChange={(e) => setUsername(e.target.value)}
               required autoFocus autoComplete="username"
-              style={{ border: "1.5px solid rgba(36,90,67,.2)", borderRadius: 12, padding: "11px 14px", fontSize: 15, outline: "none" }}
+              style={{ border: "1.5px solid rgba(36,90,67,.2)", borderRadius: 12, padding: "11px 14px", fontSize: 16, outline: "none", minHeight: 46 }}
             />
           </label>
 
@@ -76,7 +76,7 @@ export default function AdminLoginPage() {
             <input
               type="password" value={password} onChange={(e) => setPassword(e.target.value)}
               required autoComplete="current-password"
-              style={{ border: "1.5px solid rgba(36,90,67,.2)", borderRadius: 12, padding: "11px 14px", fontSize: 15, outline: "none" }}
+              style={{ border: "1.5px solid rgba(36,90,67,.2)", borderRadius: 12, padding: "11px 14px", fontSize: 16, outline: "none", minHeight: 46 }}
             />
           </label>
 

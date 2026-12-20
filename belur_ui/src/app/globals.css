@@ -214,11 +214,11 @@ h2 { font: 600 20px var(--font-lora), serif; }
 @media (min-width: 768px) { h2 { font-size: 24px; } }
 .count { color: var(--mut); margin: 2px 0 12px; font-size: 13px; }
 /* mobile-first: 2 col always → 3 col on wide desktop */
-.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 56px 12px; padding: 28px 0 48px; }
+.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 56px 12px; padding: 28px 0 48px; min-width: 0; }
 @media (min-width: 480px) { .grid { gap: 60px 14px; padding: 36px 0 56px; } }
 @media (min-width: 860px) { .grid { gap: 64px 20px; padding: 48px 0 64px; } }
 @media (min-width: 1080px) { .grid { grid-template-columns: repeat(3, 1fr); gap: 72px 28px; padding: 60px 0 72px; } }
-.card { background: var(--surf); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 8px 20px rgba(23,63,46,.18); }
+.card { background: var(--surf); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 8px 20px rgba(23,63,46,.18); min-width: 0; max-width: 100%; overflow: hidden; }
 @media (min-width: 768px) { .card { border-radius: 18px; box-shadow: 0 12px 28px rgba(23,63,46,.2); } }
 /* Card image area */
 .img { position: relative; height: 160px; border-radius: 16px 16px 0 0; background: radial-gradient(circle at 50% 38%, #5aa06f, #1f4a35 78%); overflow: hidden; }
@@ -228,16 +228,17 @@ h2 { font: 600 20px var(--font-lora), serif; }
 @media (min-width: 1080px) { .img { height: 250px; border-radius: 18px 18px 0 0; } }
 /* Real photo — fills the card frame at full quality */
 .img > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
-/* SVG fallback — overflows upward out of the card intentionally */
+/* SVG fallback — plants overflow upward; pots stay contained inside the frame */
 .img > svg { position: absolute; left: 50%; bottom: 6px; width: 84%; height: 118%; transform: translateX(-50%); }
+.grid-pot .img > svg { inset: 0; bottom: 0; left: 0; width: 100%; height: 100%; padding: 10px; transform: none; }
 .tags { position: absolute; top: 10px; left: 10px; display: flex; gap: 6px; flex-wrap: wrap; max-width: 75%; }
 .tag { background: rgba(222,238,212,.93); border-radius: 99px; padding: 3px 10px; font-size: 12px; font-weight: 500; }
 .heart { position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(222,238,212,.93); display: grid; place-items: center; }
 .heart[aria-pressed="true"] svg { fill: #c4476b; stroke: #c4476b; }
-.body { padding: 12px 13px 13px; }
+.body { padding: 12px 13px 13px; min-width: 0; }
 @media (min-width: 768px) { .body { padding: 13px 14px 14px; } }
 .top { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
-.top b { font-size: 15px; font-weight: 600; line-height: 1.2; }
+.top b { font-size: 15px; font-weight: 600; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
 @media (min-width: 480px) { .top b { font-size: 16px; } }
 @media (min-width: 640px) { .top b { font-size: 17px; } }
 @media (min-width: 1080px) { .top b { font-size: 19px; } }
@@ -929,4 +930,27 @@ h2 { font: 600 20px var(--font-lora), serif; }
   display: flex; flex-direction: column; gap: 4px;
 }
 .inq-footer a { color: var(--brand); text-decoration: underline; }
+
+.adm-modal-overlay {
+  position: fixed; inset: 0; z-index: 1000;
+  display: flex; justify-content: center;
+  align-items: flex-start; align-items: safe center;
+  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+}
+.adm-modal-backdrop { position: fixed; inset: 0; background: rgba(10,30,20,.5); backdrop-filter: blur(3px); }
+.adm-modal-panel {
+  position: relative; width: 100%;
+  max-height: 92vh; max-height: calc(100dvh - 20px);
+  background: #fff; border-radius: 20px;
+  box-shadow: 0 24px 64px rgba(10,30,20,.28);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.adm-modal-head {
+  flex: none; position: relative; z-index: 1; display: flex; align-items: center;
+  justify-content: space-between; gap: 8px; min-height: 56px;
+  padding: 14px clamp(16px, 4vw, 22px); background: #fff;
+}
+.adm-modal-body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px clamp(16px, 4vw, 22px) 22px; }
+@media (max-width: 599px) { .adm-modal-panel { border-radius: 16px; } }
 

@@ -171,12 +171,10 @@ export default function ShopSettingsPage() {
           <Input label="Hours note (optional)" value={hoursNote} onChange={(e) => setHoursNote(e.target.value)} placeholder="e.g. Closed on public holidays" />
           <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, overflow: "hidden", marginTop: 4 }}>
             {hours.map((row, i) => (
-              <div key={row.weekday} style={{
-                display: "grid", gridTemplateColumns: "120px 1fr 1fr", alignItems: "center", gap: 12,
-                padding: "10px 16px",
+              <div key={row.weekday} className="adm-hours-row" style={{
                 borderBottom: i < 6 ? `1px solid ${C.line}` : "none",
               }}>
-                <span style={{ fontSize: 14, fontWeight: 500, color: C.ink }}>{DAYS[row.weekday]}</span>
+                <span className="adm-hours-day" style={{ fontSize: 14, fontWeight: 500, color: C.ink }}>{DAYS[row.weekday]}</span>
                 <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <span style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".08em", color: C.mut }}>Opens</span>
                   <input

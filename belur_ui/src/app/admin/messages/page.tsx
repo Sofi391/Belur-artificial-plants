@@ -117,7 +117,7 @@ export default function MessagesPage() {
       <Modal open={detailOpen} onClose={() => setDetailOpen(false)} title="Message" maxWidth={500}>
         {detailLoading ? <Spinner /> : detail ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12 }}>
               <InfoRow label="Name" value={detail.name} />
               <InfoRow label="Phone" value={detail.phone} />
               <InfoRow label="Date" value={fmt(detail.created_at)} />

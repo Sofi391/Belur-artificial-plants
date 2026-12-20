@@ -2,6 +2,7 @@
 // Shared admin UI primitives — no external CSS required.
 
 import React, { useState, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 
 // ─── Colors ──────────────────────────────────────────────────────────────────
 export const C = {
@@ -146,21 +147,28 @@ export function Modal({ open, onClose, title, children, maxWidth = 560 }: {
     return () => document.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  if (!open) return null;
-  return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 100, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div style={{ position: "absolute", inset: 0, background: "rgba(10,30,20,.5)", backdropFilter: "blur(3px)" }} onClick={onClose} />
-      <div style={{ position: "relative", width: "100%", maxWidth, background: "#fff", borderRadius: 20, boxShadow: "0 24px 64px rgba(10,30,20,.28)", maxHeight: "90vh", display: "flex", flexDirection: "column" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "18px 22px 14px", borderBottom: `1px solid ${C.line}` }}>
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; };
+  }, [open]);
+
+  if (!open || typeof document === "undefined") return null;
+  return createPortal(
+    <div className="adm-modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="adm-modal-backdrop" onClick={onClose} />
+      <div className="adm-modal-panel" style={{ maxWidth }}>
+        <div className="adm-modal-head" style={{ borderBottom: `1px solid ${C.line}` }}>
           <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: C.ink, fontFamily: "var(--font-lora,serif)" }}>{title}</h2>
-          <button onClick={onClose} style={{ border: "none", background: "none", cursor: "pointer", fontSize: 22, color: C.mut, lineHeight: 1, padding: "2px 6px" }}>×</button>
+          <button onClick={onClose} aria-label="Close dialog" style={{ flex: "none", width: 40, height: 40, display: "grid", placeItems: "center", border: "none", borderRadius: 10, background: "none", cursor: "pointer", fontSize: 26, color: C.mut, lineHeight: 1 }}>×</button>
         </div>
-        <div style={{ flex: 1, overflowY: "auto", padding: "20px 22px 24px" }}>
+        <div className="adm-modal-body" style={{ WebkitOverflowScrolling: "touch" }}>
           {children}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -244,7 +252,7 @@ export function SearchBar({ value, onChange, placeholder = "Search…" }: { valu
 // ─── Table ────────────────────────────────────────────────────────────────────
 export function Table({ headers, children }: { headers: string[]; children: React.ReactNode }) {
   return (
-    <div style={{ overflowX: "auto" }}>
+    <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
         <thead>
           <tr>

@@ -138,7 +138,7 @@ export default function InquiriesPage() {
         {detailLoading ? <Spinner /> : detail ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             {/* Header info */}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12 }}>
               <InfoRow label="Reference" value={detail.reference} mono />
               <InfoRow label="Channel" value={detail.channel === "whatsapp" ? "WhatsApp" : "Telegram"} />
               <InfoRow label="Total" value={`${Number(detail.total).toLocaleString()} ETB`} />

@@ -246,7 +246,7 @@ export default function Home() {
         <h2>{mode === "plant" ? "Plants" : "Pots"}</h2>
         {apiError && <p className="none" style={{ color: "#8b2020" }}>Could not load from API: {apiError}</p>}
         <p className="count">{loading ? "Loading…" : `${results.length}${mode === "plant" ? " plants" : " pots"}`}</p>
-        <div className="grid">
+        <div className={`grid grid-${mode}`}>
           {loading
             ? <p className="none">Loading…</p>
             : results.length === 0

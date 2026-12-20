@@ -2,9 +2,7 @@
 // Uses credentials: "include" for session cookies.
 // CSRF token is stored in memory and refreshed on login.
 
-const BASE = (
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api"
-).replace(/\/+$/, "");
+const BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api").replace(/\/$/, "");
 // Auth lives at /api/auth/*, everything else at /api/admin/*
 const AUTH = `${BASE}/auth`;
 const A = `${BASE}/admin`;

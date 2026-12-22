@@ -110,7 +110,6 @@ def confirm_upload(product_type: str, product_id: int, slot: int, object_key: st
         product_id=product_id,
         sort_order=slot,
         content_type=content_type,
-        is_confirmed=False,
     ).first()
     if not pending or pending.is_expired():
         raise ValueError("No valid pending upload found for this object key")
@@ -121,6 +120,20 @@ def confirm_upload(product_type: str, product_id: int, slot: int, object_key: st
 
     try:
         with transaction.atomic():
+            locked_pending = PendingImageUpload.objects.select_for_update().filter(
+                object_key=object_key,
+                product_type=product_type,
+                product_id=product_id,
+                sort_order=slot,
+                content_type=content_type,
+            ).first()
+            if not locked_pending:
+                raise ValueError("Pending upload not found")
+            if locked_pending.is_confirmed:
+                raise ValueError("This upload has already been confirmed")
+            if locked_pending.is_expired():
+                raise ValueError("Pending upload has expired")
+
             # Lock the product row to prevent concurrent slot conflicts
             product_model = _MODEL_MAP[product_type][0]
             product_model.objects.select_for_update().get(pk=product_id)
@@ -130,14 +143,14 @@ def confirm_upload(product_type: str, product_id: int, slot: int, object_key: st
                 old_key = str(existing.image)
                 existing.image = object_key
                 existing.save(update_fields=["image", "updated_at"])
-                pending.is_confirmed = True
-                pending.save(update_fields=["is_confirmed"])
+                locked_pending.is_confirmed = True
+                locked_pending.save(update_fields=["is_confirmed"])
                 result = {"id": existing.pk, "sort_order": existing.sort_order, "image": object_key}
                 is_new = False
             else:
                 img = image_model.objects.create(**{fk_field: product, "sort_order": slot, "image": object_key})
-                pending.is_confirmed = True
-                pending.save(update_fields=["is_confirmed"])
+                locked_pending.is_confirmed = True
+                locked_pending.save(update_fields=["is_confirmed"])
                 result = {"id": img.pk, "sort_order": img.sort_order, "image": object_key}
                 is_new = True
                 old_key = None

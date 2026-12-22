@@ -1,8 +1,13 @@
+import logging
+
 from django.utils import timezone
 from django.db import transaction
 from rest_framework.exceptions import ValidationError
 from catalog.models import Pot
+from core.services.r2 import delete_object
 from .common import make_unique_slug
+
+logger = logging.getLogger(__name__)
 
 
 @transaction.atomic
@@ -47,4 +52,16 @@ def update_pot(instance: Pot, data: dict) -> Pot:
 
 @transaction.atomic
 def delete_pot(instance: Pot) -> None:
+    image_keys = list(instance.images.values_list("image", flat=True))
     instance.delete()
+    transaction.on_commit(lambda: _delete_r2_objects(image_keys))
+
+
+def _delete_r2_objects(object_keys: list[str]) -> None:
+    for key in object_keys:
+        if not key:
+            continue
+        try:
+            delete_object(str(key))
+        except Exception:
+            logger.exception("Failed to delete R2 object %s after product deletion", key)

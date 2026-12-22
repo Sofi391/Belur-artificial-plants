@@ -5,6 +5,7 @@ from urllib.parse import quote
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from shop.models import ShopSettings
@@ -28,8 +29,13 @@ def _build_handoff_url(channel: str, inquiry_url: str, settings: ShopSettings | 
         return f"https://t.me/{username}?text={encoded}" if username else f"https://t.me/?text={encoded}"
 
 
+class InquiryCreateThrottle(AnonRateThrottle):
+    rate = "5/hour"
+
+
 class InquiryCreateView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [InquiryCreateThrottle]
 
     def post(self, request):
         ser = InquiryCreateSerializer(data=request.data)

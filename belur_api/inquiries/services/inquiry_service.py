@@ -1,5 +1,7 @@
 from decimal import Decimal
-from django.db import transaction
+
+from django.db import IntegrityError, transaction
+
 from catalog.models import Plant, Pot
 from inquiries.models import Inquiry, InquiryItem
 
@@ -52,14 +54,14 @@ def create_inquiry(channel: str, raw_items: list) -> Inquiry:
         pid = entry.get("id")
         if kind not in VALID_KINDS:
             raise InquiryValidationError({"items": f"Invalid kind '{kind}'. Must be 'plant' or 'pot'."})
-        if not isinstance(pid, int) or pid < 1:
+        if isinstance(pid, bool) or not isinstance(pid, int) or pid < 1:
             raise InquiryValidationError({"items": f"Invalid id '{pid}'."})
         key = (kind, pid)
         if key in seen:
             raise InquiryValidationError({"items": f"Duplicate product: {kind} id {pid}."})
         seen.add(key)
 
-    # 4. Resolve products — collect unavailable ones to report all at once
+    # 4. Resolve products �?" collect unavailable ones to report all at once
     resolved = []
     unavailable = []
 
@@ -91,25 +93,34 @@ def create_inquiry(channel: str, raw_items: list) -> Inquiry:
     # 5. Calculate total
     total = sum(Decimal(str(r["obj"].price)) for r in resolved)
 
-    # 6. Atomically create Inquiry + InquiryItems
-    with transaction.atomic():
-        inquiry = Inquiry.objects.create(
-            reference=_generate_reference(),
-            channel=channel,
-            total=total,
-            item_count=len(resolved),
-        )
-        for r in resolved:
-            obj = r["obj"]
-            InquiryItem.objects.create(
-                inquiry=inquiry,
-                kind=r["kind"],
-                plant=obj if r["kind"] == "plant" else None,
-                pot=obj if r["kind"] == "pot" else None,
-                name=obj.name,
-                slug=obj.slug,
-                unit_price=obj.price,
-                quantity=1,
-            )
+    # 6. Atomically create Inquiry + InquiryItems (retry on reference collisions)
+    for attempt in range(3):
+        try:
+            with transaction.atomic():
+                inquiry = Inquiry.objects.create(
+                    reference=_generate_reference(),
+                    channel=channel,
+                    total=total,
+                    item_count=len(resolved),
+                )
+                for r in resolved:
+                    obj = r["obj"]
+                    InquiryItem.objects.create(
+                        inquiry=inquiry,
+                        kind=r["kind"],
+                        plant=obj if r["kind"] == "plant" else None,
+                        pot=obj if r["kind"] == "pot" else None,
+                        name=obj.name,
+                        slug=obj.slug,
+                        unit_price=obj.price,
+                        quantity=1,
+                    )
+                return inquiry
+        except IntegrityError as e:
+            diag = getattr(getattr(e, "__cause__", None), "diag", None)
+            constraint_name = getattr(diag, "constraint_name", "") or ""
+            is_reference_conflict = constraint_name == "inquiries_inquiry_reference_key"
+            if not is_reference_conflict or attempt == 2:
+                raise
 
-    return inquiry
+    raise IntegrityError("Could not generate a unique inquiry reference.")

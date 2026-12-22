@@ -13,6 +13,8 @@ class CatalogImageSerializer(serializers.ModelSerializer):
     image = serializers.SerializerMethodField()
 
     def get_image(self, obj):
+        if not obj.image:
+            return ""
         return default_storage.url(str(obj.image))
 
 

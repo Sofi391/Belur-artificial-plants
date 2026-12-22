@@ -2,7 +2,8 @@
 Django settings for the plant shop API.
 
 Everything environment-specific comes from env vars (see .env.example).
-Targets: local dev, and Vercel (serverless) with Supabase Postgres + Cloudflare R2.
+Targets: local development and Render deployment
+with Supabase PostgreSQL and Cloudflare R2.
 """
 import os
 from pathlib import Path

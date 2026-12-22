@@ -47,7 +47,9 @@ def _client_message(exc, response):
     if isinstance(exc, (drf_exceptions.ValidationError, drf_exceptions.ParseError)):
         extracted = _safe_detail_text(getattr(response, "data", None))
         return extracted or "Invalid request. Please check your input and try again."
-    return _safe_detail_text(getattr(response, "data", None)) or "Request could not be completed."
+    if isinstance(exc, drf_exceptions.APIException):
+        return "Request could not be completed."
+    return "Request could not be completed."
 
 
 def _code_for_status(status_code):

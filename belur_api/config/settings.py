@@ -241,31 +241,22 @@ SESSION_COOKIE_AGE = 60 * 60 * 8
 
 CSRF_COOKIE_HTTPONLY = False
 
-# Default for local development and same-site deployments.
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 
-# --- Production security ------------------------------------------------------
+# --- Production security -----------------------------------------------------
 if not DEBUG:
-    # Render terminates HTTPS at its edge proxy.
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
-    # Render handles HTTP-to-HTTPS redirects.
     SECURE_SSL_REDIRECT = False
 
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 
-    # Temporary cross-site authentication for Vercel + Render.
-    SESSION_COOKIE_SAMESITE = "None"
-    CSRF_COOKIE_SAMESITE = "None"
-
     SECURE_CONTENT_TYPE_NOSNIFF = True
 
-    # Initial HSTS configuration.
     SECURE_HSTS_SECONDS = 3600
     SECURE_HSTS_INCLUDE_SUBDOMAINS = False
     SECURE_HSTS_PRELOAD = False
 
-    # Render handles HTTPS redirection at its edge.
     SILENCED_SYSTEM_CHECKS = ["security.W008"]

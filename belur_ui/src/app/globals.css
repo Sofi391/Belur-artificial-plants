@@ -124,11 +124,11 @@ main { position: relative; z-index: 1; }
   transform: translate(-50%, -50%);
   animation: fl 7s ease-in-out infinite;
 }
-/* Real photo — fills the card completely, drifts with Ken Burns */
+/* Real photo — fits the card, drifts gently (no zoom/crop) */
 .art img {
   position: absolute; inset: 0;
   width: 100%; height: 100%;
-  object-fit: cover; object-position: center;
+  object-fit: contain; object-position: center;
   animation: fd 10s ease-in-out infinite;
   transform-origin: center;
   will-change: transform;
@@ -140,11 +140,11 @@ main { position: relative; z-index: 1; }
   100% { transform: translate(-50%, -50%); }
 }
 @keyframes fd {
-  0%   { transform: scale(1.08) translate( 1%,  -2%);   }
-  25%  { transform: scale(1.04) translate(-1%,  -0.5%); }
-  50%  { transform: scale(1)    translate( 0,    0);     }
-  75%  { transform: scale(1.04) translate(-0.5%, -1.5%); }
-  100% { transform: scale(1.08) translate( 1%,  -2%);   }
+  0%   { transform: translate( 1%,  -2%);   }
+  25%  { transform: translate(-1%,  -0.5%); }
+  50%  { transform: translate( 0,    0);    }
+  75%  { transform: translate(-0.5%, -1.5%); }
+  100% { transform: translate( 1%,  -2%);   }
 }
 .cap {
   position: relative; z-index: 2; display: flex; align-items: flex-end;
@@ -226,8 +226,8 @@ h2 { font: 600 20px var(--font-lora), serif; }
 @media (min-width: 640px) { .img { height: 210px; } }
 @media (min-width: 860px) { .img { height: 230px; } }
 @media (min-width: 1080px) { .img { height: 250px; border-radius: 18px 18px 0 0; } }
-/* Real photo — fills the card frame at full quality */
-.img > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
+/* Real photo — fit fully inside the card frame */
+.img > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center; }
 /* SVG fallback — plants overflow upward; pots stay contained inside the frame */
 .img > svg { position: absolute; left: 50%; bottom: 6px; width: 84%; height: 118%; transform: translateX(-50%); }
 .grid-pot .img > svg { inset: 0; bottom: 0; left: 0; width: 100%; height: 100%; padding: 10px; transform: none; }
@@ -318,9 +318,9 @@ h2 { font: 600 20px var(--font-lora), serif; }
   display: flex; align-items: center; justify-content: center;
   padding: 0;
 }
-/* Real photo: fill the frame */
+/* Real photo: fit the frame */
 .det-main-art img {
-  width: 100%; height: 100%; object-fit: cover; object-position: center 20%;
+  width: 100%; height: 100%; object-fit: contain; object-position: center;
   animation: none;
 }
 /* SVG fallback art: float animation, contained with padding */
@@ -363,7 +363,7 @@ h2 { font: 600 20px var(--font-lora), serif; }
   padding: 0;
 }
 /* Real photo thumbnail */
-.det-thumb-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
+.det-thumb-art img { width: 100%; height: 100%; object-fit: contain; object-position: center; }
 /* SVG fallback thumbnail */
 .det-thumb-art svg { width: 70%; height: 70%; padding: 4px; }
 
@@ -447,7 +447,7 @@ h2 { font: 600 20px var(--font-lora), serif; }
   padding: 8px; overflow: hidden;
 }
 .det-sug-art svg { width: 80%; height: 80%; }
-.det-sug-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; border-radius: 8px; }
+.det-sug-art img { width: 100%; height: 100%; object-fit: contain; object-position: center; border-radius: 8px; }
 .det-sug-name { font-size: 12px; font-weight: 600; text-align: center; }
 .det-sug-price { font-size: 11px; color: var(--mut); }
 
@@ -725,7 +725,7 @@ h2 { font: 600 20px var(--font-lora), serif; }
   background: radial-gradient(circle at 50% 38%, #5aa06f, #1f4a35 78%);
   position: relative; overflow: hidden;
 }
-.picks-card-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
+.picks-card-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center; }
 .picks-card-img svg {
   position: absolute; left: 50%; top: 50%;
   width: 52%; height: 52%;
@@ -904,7 +904,7 @@ h2 { font: 600 20px var(--font-lora), serif; }
   width: 52px; height: 52px; border-radius: 10px; overflow: hidden; flex-shrink: 0;
   background: radial-gradient(circle at 50% 38%, #5aa06f, #1f4a35 78%);
 }
-.inq-item-img img { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; display: block; }
+.inq-item-img img { width: 100%; height: 100%; object-fit: contain; object-position: center; display: block; }
 .inq-item-img-placeholder { width: 100%; height: 100%; }
 .inq-item-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .inq-item-name a { color: var(--brand); text-decoration: none; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -44,7 +44,7 @@ function Gallery({ item }: { item: Item }) {
       <div className="det-main-img">
         <div className="det-main-art">
           {/* key=src resets the broken state in SlotImage when the slot changes */}
-          <SlotImage key={slots[active]} src={slots[active]} alt={item.n} a={item.a} c={item.c} />
+          <SlotImage key={slots[active]} src={slots[active]} alt={`${item.n} artificial ${item.k === "plant" ? "plant" : "pot"}${slots[active] ? `, photo ${active + 1}` : ""}`} a={item.a} c={item.c} />
         </div>
         <div className="det-slot-dots">
           {slots.map((_, i) => (
@@ -56,7 +56,7 @@ function Gallery({ item }: { item: Item }) {
         {slots.map((src, i) => (
           <button key={i} className={`det-thumb${active === i ? " on" : ""}`} onClick={() => setActive(i)} aria-label={`View photo ${i + 1}`}>
             <div className="det-thumb-art">
-              <SlotImage key={src + i} src={src} alt={`${item.n} ${i + 1}`} a={item.a} c={item.c} />
+              <SlotImage key={src + i} src={src} alt={`${item.n} artificial ${item.k === "plant" ? "plant" : "pot"}, photo ${i + 1}`} a={item.a} c={item.c} />
             </div>
           </button>
         ))}
@@ -69,7 +69,7 @@ function Gallery({ item }: { item: Item }) {
 function SuggestedPotImage({ pot }: { pot: SuggestedPot }) {
   const [broken, setBroken] = useState(false);
   if (!pot.img || broken) return <SvgArt a={pot.a} c={pot.c} />;
-  return <img src={pot.img} alt={pot.name} onError={() => setBroken(true)} />;
+  return <img src={pot.img} alt={`${pot.name} decorative pot`} onError={() => setBroken(true)} />;
 }
 
 // ─── Ambient background — identical to home page ──────────────────────────────
@@ -109,7 +109,7 @@ function DetailNav({ onHome, onBack }: { onHome: () => void; onBack: () => void 
     <nav>
       <div className="wrap">
         <Link href="/" className="brand" aria-label="BELUR home" onClick={onHome}>
-          <img src="/logo.jpg" alt="BELUR" className="brand-logo" />
+          <img src="/logo.jpg" alt="Belur artificial plants and pots" className="brand-logo" />
           <span className="brand-name">BELUR</span>
         </Link>
         <button className="det-back" onClick={onBack}>
@@ -125,11 +125,21 @@ function DetailNav({ onHome, onBack }: { onHome: () => void; onBack: () => void 
 }
 
 // ─── Main detail page ─────────────────────────────────────────────────────────
-export default function DetailPage({ slug, kind }: { slug: string; kind: "plant" | "pot" }) {
+export default function DetailPage({
+  slug,
+  kind,
+  initialItem,
+  initialError,
+}: {
+  slug: string;
+  kind: "plant" | "pot";
+  initialItem?: Item | null;
+  initialError?: string;
+}) {
   const router = useRouter();
-  const [item, setItem] = useState<Item | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [apiError, setApiError] = useState("");
+  const [item, setItem] = useState<Item | null>(initialItem ?? null);
+  const [loading, setLoading] = useState(initialItem === undefined && initialError === undefined);
+  const [apiError, setApiError] = useState(initialError ?? "");
   const [added, setAdded] = useState(false);
   const [full, setFull] = useState(false);
   const [sending, setSending] = useState<"whatsapp" | "telegram" | null>(null);
@@ -145,12 +155,13 @@ export default function DetailPage({ slug, kind }: { slug: string; kind: "plant"
   }, []);
 
   useEffect(() => {
+    if (initialItem !== undefined || initialError !== undefined) return;
     const fetcher = kind === "plant" ? fetchPlantBySlug : fetchPotBySlug;
     fetcher(slug)
       .then((data) => setItem(data))
       .catch((e: unknown) => setApiError(e instanceof Error ? e.message : "Unknown error"))
       .finally(() => setLoading(false));
-  }, [slug, kind]);
+  }, [slug, kind, initialItem, initialError]);
 
   const picked = item ? hasItem(item.id, item.k) : false;
 
@@ -224,9 +235,9 @@ export default function DetailPage({ slug, kind }: { slug: string; kind: "plant"
           <div className="det-info">
 
             <div className="det-crumb">
-              <span onClick={goHome} style={{ cursor: "pointer" }}>
-                {item.k === "plant" ? "Plants" : "Pots"}
-              </span>
+              <Link href="/">Home</Link>
+              <span className="det-crumb-sep">›</span>
+              <span>{item.k === "plant" ? "Plants" : "Pots"}</span>
               <span className="det-crumb-sep">›</span>
               <span>{item.t}</span>
             </div>
@@ -298,13 +309,13 @@ export default function DetailPage({ slug, kind }: { slug: string; kind: "plant"
                 <p className="det-suggested-label">Pairs well with</p>
                 <div className="det-suggested-list">
                   {suggestedPots.map((pot) => (
-                    <button key={pot.id} className="det-sug-card" onClick={() => router.push(`/pots/${pot.slug}`)}>
+                    <Link key={pot.id} href={`/pots/${pot.slug}`} className="det-sug-card">
                       <div className="det-sug-art">
                         <SuggestedPotImage pot={pot} />
                       </div>
                       <span className="det-sug-name">{pot.name}</span>
                       <span className="det-sug-price">{fmt(pot.price)} ETB</span>
-                    </button>
+                    </Link>
                   ))}
                 </div>
               </div>

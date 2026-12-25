@@ -109,7 +109,7 @@ export default function VisitPage() {
       <nav>
         <div className="wrap">
           <Link href="/" className="brand" aria-label="BELUR home">
-            <img src="/logo.jpg" alt="BELUR" className="brand-logo" />
+            <img src="/logo.jpg" alt="Belur artificial plants and pots" className="brand-logo" />
             <span className="brand-name">BELUR</span>
           </Link>
           <Link href="/" className="det-back" style={{ marginLeft: 0 }}>

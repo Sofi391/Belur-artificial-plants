@@ -44,6 +44,7 @@ export type ApiPlant = {
   type: ApiPlantType;
   suggested_pots: ApiSuggestedPot[];
   images: ApiImage[];
+  updated_at?: string;
 };
 
 export type ApiPot = {
@@ -57,6 +58,7 @@ export type ApiPot = {
   in_stock: boolean;
   featured: boolean;
   images: ApiImage[];
+  updated_at?: string;
 };
 
 export type ApiPaginatedResponse<T> = {
@@ -252,6 +254,31 @@ export async function fetchPlants(): Promise<Item[]> {
 export async function fetchPots(): Promise<Item[]> {
   const data = await fetchJson<ApiPaginatedResponse<ApiPot>>(`${BASE}/pots/`, "Could not load pots. Please try again.");
   return data.results.map(mapPot);
+}
+
+export type PublishedSlug = {
+  slug: string;
+  updatedAt?: string;
+};
+
+export async function fetchPublishedSlugs(kind: "plant" | "pot"): Promise<PublishedSlug[]> {
+  const endpoint = kind === "plant" ? "plants" : "pots";
+  const results: PublishedSlug[] = [];
+  let page = 1;
+
+  while (true) {
+    const data = await fetchJson<ApiPaginatedResponse<ApiPlant | ApiPot>>(
+      `${BASE}/${endpoint}/?page=${page}`,
+      `Could not load ${endpoint}. Please try again.`
+    );
+    for (const item of data.results) {
+      if (item.slug) results.push({ slug: item.slug, updatedAt: item.updated_at });
+    }
+    if (!data.next) break;
+    page += 1;
+  }
+
+  return results;
 }
 
 export async function fetchPlantBySlug(slug: string): Promise<Item | null> {

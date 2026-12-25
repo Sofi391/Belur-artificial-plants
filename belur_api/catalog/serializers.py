@@ -58,7 +58,7 @@ class PlantListSerializer(serializers.ModelSerializer):
             'id', 'name', 'local_name', 'slug',
             'price', 'size_m', 'description',
             'in_stock', 'featured', 'pot_included',
-            'type', 'suggested_pots', 'images',
+            'type', 'suggested_pots', 'images', 'updated_at',
         ]
 
 
@@ -73,7 +73,7 @@ class PlantDetailSerializer(serializers.ModelSerializer):
             'id', 'name', 'local_name', 'slug',
             'price', 'size_m', 'description',
             'in_stock', 'featured', 'pot_included',
-            'type', 'suggested_pots', 'images',
+            'type', 'suggested_pots', 'images', 'updated_at',
         ]
 
 
@@ -85,5 +85,5 @@ class PotSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'name', 'local_name', 'slug',
             'price', 'size_m', 'description',
-            'in_stock', 'featured', 'images',
+            'in_stock', 'featured', 'images', 'updated_at',
         ]
